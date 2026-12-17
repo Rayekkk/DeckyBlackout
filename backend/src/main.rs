@@ -16,7 +16,8 @@ use std::time::{Duration, Instant};
 use dk::fs::{Json, load_settings, sweep_temp, write_json};
 use dk::plugin::{Plugin, emit, info, warn};
 use dk::rpc::{Boundary, Methods, Ready, ok};
-use dk::{Error, Value};
+use dk::update::{Config, Updates};
+use dk::{Error, Value, json};
 
 use tokio::sync::Notify;
 use tokio::time::{sleep, timeout};
@@ -33,6 +34,11 @@ const CHECK: Duration = Duration::from_secs(5);
 const SETTLE: Duration = Duration::from_millis(150);
 /// The loader kills the plugin 5 s after it asks it to stop.
 const LAST: Duration = Duration::from_secs(4);
+
+const REPOSITORY: &str = "Rayekkk/DeckyBlackout";
+/// The folder inside the release ZIP, and the start of its name.
+const FOLDER: &str = "DeckyBlackout";
+const NO_HOME: &str = "Decky did not say where your home folder is.";
 
 type Shared = Rc<RefCell<State>>;
 
@@ -115,6 +121,17 @@ fn flag(value: &Value, name: &str) -> Result<bool, Error> {
         .ok_or_else(|| Error::refusal(format!("{name} must be true or false.")))
 }
 
+/// The plugin's own updater; without a home folder there is nowhere to save a download.
+fn updater(home: &Path, version: &str) -> Option<Rc<Updates>> {
+    if !home.is_absolute() {
+        return None;
+    }
+    let mut config = Config::new(REPOSITORY, FOLDER, "Decky Blackout", version, home);
+    config.package_name = Some("deckyblackout".into());
+    config.flags = Some(vec![]);
+    Some(Rc::new(Updates::new(config)))
+}
+
 /// The state left in settings.json, as of this boot of the console.
 fn restore(path: &Path, boot: String) -> State {
     // a damaged file is kept aside by dk::fs and the defaults used
@@ -128,6 +145,7 @@ fn restore(path: &Path, boot: String) -> State {
 fn plugin<P: Pactl + 'static>(
     shared: Shared,
     audio: Rc<Audio<P>>,
+    updates: Option<Rc<Updates>>,
     path: PathBuf,
     boot: String,
     ready: Ready,
@@ -144,30 +162,50 @@ fn plugin<P: Pactl + 'static>(
     let get = shared.clone();
     let (on, on_path) = (shared.clone(), path.clone());
     let (strength, strength_path) = (shared.clone(), path.clone());
+    let (minutes, minutes_path) = (shared.clone(), path.clone());
     let (option, option_path) = (shared.clone(), path.clone());
     let report = shared.clone();
+    let (check, download) = (updates.clone(), updates.clone());
     Plugin::new()
         .rpc(&rpc, "get_state", &[], &[], move |[]| {
             let state = get.borrow().public();
             async move { Ok(ok(Some(state))) }
         })
-        .rpc(&rpc, "set_on", &["on"], &[], move |[value]| {
-            let answer = flag(&value, "on").and_then(|value| {
-                apply(&on, &on_path, |s| {
-                    s.on = value;
-                    Ok(())
-                })
-            });
-            if answer.is_ok() {
-                info!("black screen {}", if value == true { "on" } else { "off" });
-            }
-            on_changed.notify_one();
-            async move { answer }
-        })
+        .rpc(
+            &rpc,
+            "set_on",
+            &["on"],
+            &[("auto", json!(false))],
+            move |[value, auto]| {
+                let answer = flag(&value, "on").and_then(|value| {
+                    let auto = flag(&auto, "auto")?;
+                    apply(&on, &on_path, |s| {
+                        s.on = value;
+                        s.auto = value && auto;
+                        Ok(())
+                    })
+                });
+                if answer.is_ok() {
+                    info!("black screen {}", if value == true { "on" } else { "off" });
+                }
+                on_changed.notify_one();
+                async move { answer }
+            },
+        )
         .rpc(&rpc, "set_strength", &["percent"], &[], move |[value]| {
             let answer = apply(&strength, &strength_path, |s| s.set_strength(&value));
             async move { answer }
         })
+        .rpc(
+            &rpc,
+            "set_auto_minutes",
+            &["minutes"],
+            &[],
+            move |[value]| {
+                let answer = apply(&minutes, &minutes_path, |s| s.set_auto_minutes(&value));
+                async move { answer }
+            },
+        )
         .rpc(
             &rpc,
             "set_option",
@@ -186,6 +224,26 @@ fn plugin<P: Pactl + 'static>(
             report_changed.notify_one();
             async move { answer }
         })
+        .rpc(&rpc, "updates_check", &[], &[], move |[]| {
+            let updates = check.clone();
+            async move {
+                let updates = updates.ok_or_else(|| Error::refusal(NO_HOME))?;
+                Ok(updates.check(true).await)
+            }
+        })
+        .rpc(
+            &rpc,
+            "updates_download",
+            &["version"],
+            &[],
+            move |[version]| {
+                let updates = download.clone();
+                async move {
+                    let updates = updates.ok_or_else(|| Error::refusal(NO_HOME))?;
+                    Ok(updates.download(version.as_str().unwrap_or_default()).await)
+                }
+            },
+        )
         .on_main(move || async move {
             if let Some(folder) = path.parent()
                 && folder.is_dir()
@@ -193,7 +251,12 @@ fn plugin<P: Pactl + 'static>(
             {
                 warn!("leftover files not removed: {}", e.shown());
             }
-            let state = restore(&path, boot);
+            let mut state = restore(&path, boot);
+            {
+                let known = shared.borrow();
+                state.version.clone_from(&known.version);
+                state.home.clone_from(&known.home);
+            }
             info!(
                 "started, black screen {}",
                 if state.on { "on" } else { "off" }
@@ -206,6 +269,9 @@ fn plugin<P: Pactl + 'static>(
         .on_unload(move || async move {
             // in memory only: else the next event would mute the devices again before the plugin ends
             ending.borrow_mut().on = false;
+            if let Some(updates) = updates {
+                updates.close();
+            }
             if timeout(LAST, last.sync(Wanted::default())).await.is_err() {
                 warn!("the sound devices did not answer; they are unmuted at the next start");
             }
@@ -220,9 +286,18 @@ fn main() {
         return Guard::serve(muted);
     }
     let boot = std::fs::read_to_string(BOOT_ID).unwrap_or_default();
+    let version = dk::plugin_version(
+        &dk::plugin::plugin_dir().unwrap_or_default(),
+        env!("CARGO_PKG_VERSION"),
+    );
+    let home = dk::plugin::user_home().unwrap_or_default();
+    let mut state = State::new(String::new());
+    state.version = version.clone();
+    state.home = home.to_string_lossy().into_owned();
     plugin(
-        Rc::new(RefCell::new(State::new(String::new()))),
+        Rc::new(RefCell::new(state)),
         Rc::new(Audio::open(System, muted)),
+        updater(&home, &version),
         dk::plugin::settings_dir()
             .unwrap_or_default()
             .join("settings.json"),

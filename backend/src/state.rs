@@ -12,20 +12,24 @@ use crate::audio::Wanted;
 /// Below this the picture looks untouched although the plugin says it is on.
 pub const MIN_STRENGTH: i64 = 20;
 pub const MAX_STRENGTH: i64 = 100;
+const MINUTES: std::ops::RangeInclusive<i64> = 1..=60;
+const DEFAULT_MINUTES: i64 = 5;
 /// The panel's side reports every 10 s while the screen is black; an older report says nothing about the screen now
 /// (Steam may have closed and taken the black with it).
 pub const REPORT_LIFE: Duration = Duration::from_secs(25);
 /// The switches of the panel, off in a fresh plugin.
 /// keep_controls: touch and buttons still reach what is under the black. after_restart: the black also comes back after
 /// the whole console restarts. exit_on_button, exit_on_wake: what else turns the black off (the panel's side does it).
-/// mute_sound, mute_microphone: what is muted under the black.
-pub const OPTIONS: [&str; 6] = [
+/// mute_sound, mute_microphone: what is muted under the black. auto_black: turns on by itself while nobody uses the
+/// console (the panel's side does it).
+pub const OPTIONS: [&str; 7] = [
     "keep_controls",
     "after_restart",
     "exit_on_button",
     "exit_on_wake",
     "mute_sound",
     "mute_microphone",
+    "auto_black",
 ];
 /// off; covered; game: on, but not over the game; failed: on, but not drawn.
 const STATUSES: [&str; 4] = ["off", "covered", "game", "failed"];
@@ -33,11 +37,17 @@ const STATUSES: [&str; 4] = ["off", "covered", "game", "failed"];
 #[derive(Clone)]
 pub struct State {
     pub on: bool,
+    /// It turned on by itself. Such a black is not saved: after a restart of Decky the time without input starts anew.
+    pub auto: bool,
+    pub auto_minutes: i64,
     /// How much of the picture is taken away, in percent: 100 is black.
     pub strength: i64,
     /// In the order of OPTIONS.
     options: [bool; OPTIONS.len()],
     boot: String,
+    /// For the panel's About page: what is installed, and the home folder it shortens to ~.
+    pub version: String,
+    pub home: String,
     report: Option<(&'static str, Instant)>,
     /// Why the sound is not as it should be.
     pub sound_error: Option<&'static str>,
@@ -47,9 +57,13 @@ impl State {
     pub fn new(boot: String) -> Self {
         Self {
             on: false,
+            auto: false,
+            auto_minutes: DEFAULT_MINUTES,
             strength: MAX_STRENGTH,
             options: [false; OPTIONS.len()],
             boot,
+            version: String::new(),
+            home: String::new(),
             report: None,
             sound_error: None,
         }
@@ -64,7 +78,11 @@ impl State {
 
     /// The content of settings.json.
     pub fn saved(&self) -> Value {
-        let mut saved = json!({"on": self.on, "strength": self.strength});
+        let mut saved = json!({
+            "on": self.on && !self.auto,
+            "strength": self.strength,
+            "auto_minutes": self.auto_minutes,
+        });
         for (name, on) in OPTIONS.iter().zip(self.options) {
             saved[*name] = json!(on);
         }
@@ -79,6 +97,10 @@ impl State {
             .as_i64()
             .filter(|v| (MIN_STRENGTH..=MAX_STRENGTH).contains(v))
             .unwrap_or(MAX_STRENGTH);
+        state.auto_minutes = saved["auto_minutes"]
+            .as_i64()
+            .filter(|v| MINUTES.contains(v))
+            .unwrap_or(DEFAULT_MINUTES);
         state.options = OPTIONS.map(|name| saved[name] == true);
         // An unknown boot counts as a new one: a normal screen is the safe side.
         let same_boot = !state.boot.is_empty() && saved["boot"] == state.boot.as_str();
@@ -123,6 +145,16 @@ impl State {
         Ok(())
     }
 
+    pub fn set_auto_minutes(&mut self, value: &Value) -> Result<(), Error> {
+        self.auto_minutes = value
+            .as_i64()
+            .filter(|v| MINUTES.contains(v))
+            .ok_or_else(|| {
+                Error::refusal("The time must be a whole number of minutes from 1 to 60.")
+            })?;
+        Ok(())
+    }
+
     pub fn report(&mut self, status: &Value) -> Result<(), Error> {
         let known = STATUSES
             .into_iter()
@@ -151,8 +183,12 @@ impl State {
         if let Value::Object(map) = &mut public {
             map.remove("boot");
         }
+        public["on"] = json!(self.on);
+        public["auto"] = json!(self.on && self.auto);
         public["screen"] = json!(self.screen(now));
         public["sound_error"] = json!(self.sound_error);
+        public["version"] = json!(self.version);
+        public["home"] = json!(self.home);
         public
     }
 }

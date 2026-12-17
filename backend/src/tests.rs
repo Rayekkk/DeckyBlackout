@@ -4,7 +4,6 @@
 use std::time::Instant;
 
 use dk::fs::{fault, read_json};
-use dk::json;
 
 use super::*;
 use crate::state::{OPTIONS, REPORT_LIFE};
@@ -26,7 +25,7 @@ impl Folder {
         ready.set();
         let shared = Rc::new(RefCell::new(restore(&self.file(), boot.to_owned())));
         let audio = Rc::new(Audio::open(System, self.0.join("muted.json")));
-        plugin(shared, audio, self.file(), boot.to_owned(), ready)
+        plugin(shared, audio, None, self.file(), boot.to_owned(), ready)
     }
 }
 impl Drop for Folder {
@@ -53,7 +52,9 @@ fn a_fresh_plugin_is_off_and_fully_black_when_turned_on() {
     assert_eq!(
         state(&folder.start("a")),
         json!({"on": false, "strength": 100, "keep_controls": false, "after_restart": false, "exit_on_button": false,
-            "exit_on_wake": false, "mute_sound": false, "mute_microphone": false, "screen": "off", "sound_error": null})
+            "exit_on_wake": false, "mute_sound": false, "mute_microphone": false, "auto_black": false,
+            "auto": false, "auto_minutes": 5, "screen": "off", "sound_error": null,
+            "version": "", "home": ""})
     );
 }
 
@@ -244,4 +245,72 @@ fn a_saved_strength_out_of_range_becomes_full_black() {
         file["strength"] = json!(value);
         assert_eq!(loaded("a", file).strength, kept);
     }
+}
+
+#[test]
+fn an_automatic_black_is_shown_but_not_saved() {
+    let folder = Folder::new("auto");
+    let plugin = folder.start("a");
+    let on = |auto| plugin.call("set_on", vec![json!(true), auto]).unwrap()["state"].clone();
+    let file = || read_json(&folder.file(), json!({}), &Json::default()).unwrap();
+    let shown = on(json!(true));
+    assert_eq!((&shown["on"], &shown["auto"]), (&json!(true), &json!(true)));
+    assert_eq!(file()["on"], false);
+    assert_eq!(state(&folder.start("a"))["on"], false);
+    let shown = on(json!(false));
+    assert_eq!(
+        (&shown["on"], &shown["auto"]),
+        (&json!(true), &json!(false))
+    );
+    assert_eq!(file()["on"], true);
+    assert_eq!(on(json!(5)), state(&plugin));
+}
+
+#[test]
+fn the_idle_time_is_kept_within_an_hour() {
+    let folder = Folder::new("minutes");
+    let plugin = folder.start("a");
+    for (value, ok) in [
+        (json!(1), true),
+        (json!(60), true),
+        (json!(0), false),
+        (json!(61), false),
+        (json!(2.5), false),
+        (json!("5"), false),
+    ] {
+        let answer = plugin
+            .call("set_auto_minutes", vec![value.clone()])
+            .unwrap();
+        assert_eq!(answer["ok"], ok, "{value}");
+    }
+    assert_eq!(state(&folder.start("a"))["auto_minutes"], 60);
+    let mut file = saved(false, false, "a");
+    file["auto_minutes"] = json!(1000);
+    assert_eq!(loaded("a", file).auto_minutes, 5);
+}
+
+#[test]
+fn an_update_needs_a_home_folder_and_takes_the_zip_that_package_json_names() {
+    let folder = Folder::new("updates");
+    let plugin = folder.start("a");
+    for (name, args) in [
+        ("updates_check", vec![]),
+        ("updates_download", vec![json!("1.0.0")]),
+    ] {
+        let answer = plugin.call(name, args).unwrap();
+        assert_eq!(answer["ok"], false, "{name}");
+        assert_eq!(answer["error"], NO_HOME, "{name}");
+    }
+    assert!(updater(Path::new(""), "1.0.0").is_none());
+    assert!(updater(&std::env::temp_dir(), "1.0.0").is_some());
+    let package: Value = serde_json_from(include_str!("../../package.json"));
+    assert_eq!(package["decky"]["folder"], FOLDER);
+    assert_eq!(package["name"], "deckyblackout");
+    let named: Value = serde_json_from(include_str!("../../plugin.json"));
+    assert_eq!(named["name"], "Decky Blackout");
+    assert_eq!(named["flags"], json!([]));
+}
+
+fn serde_json_from(text: &str) -> Value {
+    dk::json::parse(text.as_bytes(), None).unwrap()
 }

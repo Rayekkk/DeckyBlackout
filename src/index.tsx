@@ -1,18 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms under GPL section 7: see ADDITIONAL-TERMS.md
-import { definePlugin } from "@decky/api";
-import { PanelSection, PanelSectionRow, SliderField, ToggleField, staticClasses } from "@decky/ui";
-import { colors, Icon, infoRow, statusPlaceholder } from "@rayek/deckykit/frontend/ui";
+import { callable, definePlugin } from "@decky/api";
+import { PanelSection, PanelSectionRow, SliderField, ToggleField, staticClasses, useQuickAccessVisible } from "@decky/ui";
+import { AboutPage, UpdateBanner, UpdateCheck, UpdateController, UpdateDownload } from "@rayek/deckykit/frontend/about";
+import { colors, Icon, infoRow, PageHeader, PageShell, SectionLink, statusPlaceholder } from "@rayek/deckykit/frontend/ui";
 import { FC, ReactNode, useEffect, useState } from "react";
 import { Blackout, NAME, Option, reason, SILENT, View } from "./blackout";
 
 const MIN_STRENGTH = 20, MAX_STRENGTH = 100, STRENGTH_STEP = 5;
 
-const summary = ({ on, status, state }: View) => {
+const MAX_MINUTES = 60;
+
+const checkUpdates = callable<[], UpdateCheck>("updates_check");
+const downloadUpdate = callable<[version: string], UpdateDownload>("updates_download");
+
+const summary = ({ on, auto, status, state }: View) => {
   if (!on || status !== "covered") return "Covers everything, also a running game. The console keeps working.";
   const strength = state?.strength ?? MAX_STRENGTH;
   return `${strength === MAX_STRENGTH ? "The screen is black." : `The picture is ${strength}% darker.`} `
-    + (state?.exit_on_button ? "Any button turns it off." : "Open this menu to turn it off.");
+    + (auto ? "Any button or touch turns it off." : state?.exit_on_button ? "Any button turns it off." : "Open this menu to turn it off.");
 };
 
 /** Why the screen is not black although it should be; null when there is nothing to warn about. */
@@ -28,8 +34,11 @@ const problem = ({ status, canCoverGames }: View): [string, string] | null => {
 const described = (text: string, refused?: string): ReactNode =>
   refused ? <>{text}<div role="alert" style={{ color: colors.error }}>{reason(refused)}</div></> : text;
 
-const Content: FC<{ blackout: Blackout }> = ({ blackout }) => {
+const Content: FC<{ blackout: Blackout; updates: UpdateController }> = ({ blackout, updates }) => {
   const [view, setView] = useState(blackout.get());
+  const [about, setAbout] = useState(false);
+  const [left, setLeft] = useState(false);  // About was just closed: its row takes the D-pad back
+  const visible = useQuickAccessVisible();
   useEffect(() => {
     const off = blackout.subscribe(() => setView(blackout.get()));
     setView(blackout.get());
@@ -44,7 +53,18 @@ const Content: FC<{ blackout: Blackout }> = ({ blackout }) => {
     <ToggleField label={label} description={described(text, refused[name])} checked={!!state?.[name] && !disabled} disabled={disabled}
       onChange={on => blackout.setOption(name, on)} />
   </PanelSectionRow>;
+  if (about && state) {
+    const close = () => { setLeft(true); setAbout(false); };
+    return <PageShell onBack={close}>
+      <PageHeader title="About" back={NAME} onBack={close} focus={visible} />
+      <AboutPage name={NAME} version={state.version} license="GPL-3.0-or-later" source="github.com/Rayekkk/DeckyBlackout"
+        description="Turns an OLED screen black on demand while the console keeps running."
+        notes="Copyright (c) 2026 Rayek. Not affiliated with or endorsed by Valve."
+        updates={updates} home={state.home} />
+    </PageShell>;
+  }
   return <>
+    {state && <UpdateBanner controller={updates} onOpen={() => setAbout(true)} />}
     <PanelSection title="Screen">
       <PanelSectionRow>
         <ToggleField label="Black screen" description={described(summary(view), refused.on)} checked={view.on}
@@ -58,6 +78,17 @@ const Content: FC<{ blackout: Blackout }> = ({ blackout }) => {
       </PanelSectionRow>}
     </PanelSection>
     {state ? <>
+      <PanelSection title="Automatic">
+        {option("auto_black", "Turn on when not used",
+          "While no game runs and nothing is pressed or touched, also during a video. Any button or touch turns it off.")}
+        {state.auto_black && <PanelSectionRow>
+          <SliderField label="After" description={described("Minutes without input.", refused.auto_minutes)}
+            value={state.auto_minutes} min={1} max={MAX_MINUTES} step={1} showValue valueSuffix=" min"
+            onChange={minutes => blackout.setAutoMinutes(minutes)} />
+        </PanelSectionRow>}
+        {state.auto_black && !view.seesActivity && infoRow(<span style={{ color: colors.warning }}>Does not turn on by itself</span>,
+          "This version of Steam does not say when the console is used.")}
+      </PanelSection>
       <PanelSection title="Turn off">
         {option("exit_on_button", "With any button", "Any button but Steam and Quick Access, which open their menus.")}
         {option("exit_on_wake", "When the console wakes up", "After sleep the screen is back to normal.")}
@@ -73,6 +104,10 @@ const Content: FC<{ blackout: Blackout }> = ({ blackout }) => {
           : "Touch and buttons still reach the game or Steam under the black.", state.exit_on_button)}
         {option("after_restart", "Return after a console restart", "After a restart of Steam or Decky the black always returns.")}
       </PanelSection>
+      <PanelSection>
+        <SectionLink title="About" icon={<><circle cx="12" cy="12" r="9" /><path d="M12 11v6m0-10h.01" /></>} focus={left && visible}
+          onOpen={() => setAbout(true)} description={`Version ${state.version} · updates`} />
+      </PanelSection>
     </> : statusPlaceholder({ title: "Options", label: "Settings unavailable", error: error ? reason(error) : null,
       onRetry: () => void blackout.refresh() })}
   </>;
@@ -81,11 +116,17 @@ const Content: FC<{ blackout: Blackout }> = ({ blackout }) => {
 export default definePlugin(() => {
   const blackout = new Blackout();
   blackout.start();
+  // belongs to the plugin, not the panel: closing the menu keeps a check or a download going
+  const updates = new UpdateController({ check: checkUpdates, download: downloadUpdate }, "deckyblackout");
+  updates.watch();
   return {
     name: NAME,
     titleView: <div className={staticClasses.Title}>{NAME}</div>,
-    content: <Content blackout={blackout} />,
+    content: <Content blackout={blackout} updates={updates} />,
     icon: <Icon><rect x="2" y="5" width="20" height="14" rx="2" /><rect x="5" y="8" width="14" height="8" fill="currentColor" /></Icon>,
-    onDismount: () => blackout.stop(),
+    onDismount: () => {
+      updates.dispose();
+      blackout.stop();
+    },
   };
 });

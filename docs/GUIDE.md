@@ -1,0 +1,124 @@
+# Decky Blackout guide
+
+Everything that does not fit in the [README](../README.md). New here? Start with [Installation](../README.md#installation) and [Quick start](../README.md#quick-start).
+
+**Use it:** [Every option](#using-decky-blackout) · [Troubleshooting](#troubleshooting) · [Updates](#updates)<br>
+**Go deeper:** [What was tested](#what-was-tested) · [How it works](#how-it-works) · [Development](#development) · [Credits](#credits)
+
+## Using Decky Blackout
+
+Everything is in one panel in the Quick Access Menu.
+
+<p align="center"><img src="screenshots/panel.png" alt="The panel with the black screen on, full strength, and the automatic black set to 1 minute" width="340"></p>
+
+### Screen
+
+- **Black screen** covers everything Steam shows, also a running game. The game is not paused, and its sound goes on. The switch acts at once. The line under it says what is on the screen now and how to turn the black off.
+- **Strength** is how much of the picture is taken away, from 20% to 100%. 100% is fully black; less only darkens the picture.
+
+The Quick Access Menu and Steam's menu open above the black, so there is always a way to turn it off. The black comes back after Steam or Decky restarts, unless it turned on by itself.
+
+A game under the black still uses the battery and the graphics chip.
+
+### Automatic
+
+- **Turn on when not used** turns the screen black when nothing has been pressed or touched for a while. It is off by default, and it only works while no game runs. The time starts again when a game ends and when the console wakes up.
+- **After** is that time, from 1 to 60 minutes. It is 5 minutes by default.
+
+Any button or touch turns this black off, whatever the switches below say. So does starting a game. What you press or touch does nothing else. With a mouse, click: moving it or typing on a keyboard does not turn the black off.
+
+Two things to know: a video you watch in Steam without touching the console is covered too, and moving only the right stick does not count as using the console, because Steam does not report it.
+
+### Turn off
+
+- **With any button**: every button turns the black off when you let it go, and neither the game nor Steam gets the press. The Steam and Quick Access buttons open their menus as usual.
+- **When the console wakes up**: after sleep the screen is back to normal.
+
+Both are off by default. **Black screen** in the panel always works.
+
+### Sound
+
+- **Mute sound** and **Mute microphone** mute the current output and input while the screen is black. Both are off by default.
+
+What was muted before stays muted. If you turn the sound back on under the black, for example with the volume buttons, it stays on. When you switch to another output under the black, for example to headphones, that one is muted too, and each gets its sound back.
+
+### Behavior
+
+- **Keep controls active**: touch and buttons still reach the game or Steam under the black. Without it they are blocked, so nothing is pressed by accident. It does not work together with **With any button**.
+- **Return after a console restart**: the black also comes back after the whole console restarts. It is off by default, because a black screen after switching the console on looks like a fault.
+
+### About
+
+The last row of the panel: the version, the license, Rayek's store and [updates](#updates).
+
+## Troubleshooting
+
+| What you see | What to do |
+|---|---|
+| The screen stays black | Press the Quick Access button and turn **Black screen** off |
+| "The screen is not covered" | Steam's main window was not found. Restart Steam and try again |
+| "The game is not covered" · "Steam is not showing the black over the game right now." | The black returns over the game by itself when Steam shows it again |
+| "The game is not covered" · "This version of Steam offers no way to draw over a game." | A Steam update changed what the plugin uses. Only Steam's own screens are covered. Look for a newer version of the plugin |
+| "Does not turn on by itself" | This version of Steam does not report when the console is used. Turn the black on yourself |
+| The screen turned black during a video | Raise **After**, or turn off **Turn on when not used** |
+| **Keep controls active** is greyed out | Turn off **With any button** first |
+| "Sound problem" | PipeWire did not answer. The plugin tries again every few seconds |
+| "The change could not be saved: …" | The change works until the next restart. Make free space and try again |
+| "The plugin's backend is not answering. Changes last until the next restart." or "Settings unavailable" | Restart Decky. **Black screen** works meanwhile |
+
+**Reporting a problem:** [open an issue](https://github.com/Rayekkk/DeckyBlackout/issues) with your device, SteamOS version, plugin version and the newest file from `~/homebrew/logs/DeckyBlackout/`.
+
+## Updates
+
+The plugin asks GitHub for a newer release when it starts and then once a day. You can turn the automatic check off in **About**. This is the only thing it uses the network for.
+
+When there is a newer release, a row at the top of the panel opens **About**. **Update to &lt;version&gt;** saves its ZIP to your Downloads folder, checks it against the size and SHA-256 GitHub states, and opens Decky's install window. Confirm it to update. Your settings stay.
+
+## What was tested
+
+On a Legion Go 2 with SteamOS 3.9.8, Decky 4.0.0 and Hollow Knight:
+
+- The black is 0, 0, 0 in every pixel of a screenshot of all layers, in Steam, over a game, and over a game started under it. Light from the panel itself was not measured.
+- It came back after Steam and Decky restarted. After a simulated console restart it did not.
+- With the backend stopped, the black still turned on and off.
+- 30 exits with injected button presses in a game: none reached the game, and the next press did.
+- Muting: changing the output to the headphone port and back, stopping the backend, restarting Decky and restarting Steam. The sound was back every time.
+- The automatic black: on after a minute without input in Steam, off with touch, a button, the left stick and the Quick Access button. In a game nothing happened in 140 seconds without input.
+- One real sleep without a game: the black was gone 0.1 s after waking up.
+
+Not checked: other handhelds and ARM devices, a game with an HDR picture, other games, real headphones, HDMI and Bluetooth sound, PipeWire restarting while the sound is muted, a mouse and keyboard, the built-in sticks (a virtual controller was used), Remote Play, sleep with a game running or with the sound muted, a real console restart, switching between Desktop and Gaming Mode, and the update from a real release.
+
+## How it works
+
+The black is an element in the main window of Steam's interface. To get it above a game, the plugin asks Steam to show that window over the game, the same way Steam does it for its own menus. None of this is an official interface, so a Steam update may take it away. The plugin checks every second what Steam really shows, and the panel says when a game is not covered.
+
+Without **Keep controls active** Steam takes the controls while the black is on, so the game gets neither touch nor buttons. They go back to the game when the black goes.
+
+Muting uses `pactl`. The plugin writes down each device before it mutes it, and unmutes only what is on that list. A second process waits while something is muted: if the backend ends without cleaning up, it turns the sound back on. If that process is gone too, the next start of the plugin does it.
+
+The backend is a program in Rust that runs as your user. It keeps the settings and mutes the sound. The plugin does not touch the display's power or brightness.
+
+## Development
+
+Requires Node.js 24, Rust through rustup (the toolchain and both musl targets are pinned in `backend/rust-toolchain.toml`) and Python 3.14.
+
+```bash
+npm ci --ignore-scripts --no-audit --no-fund
+npm run typecheck      # frontend types
+npm run test:frontend  # panel tests against a stand-in for Steam
+npm run test:backend   # the panel calls only methods the backend has
+npm run test:rust      # backend: format, clippy, tests, cargo deny
+npm run build          # compile the frontend and the backend for x86_64 and aarch64
+npm run package        # create artifacts/DeckyBlackout-<version>.zip and its .sha256
+npm run check          # all of the above
+```
+
+Install the result through Decky's **Install Plugin from ZIP**. Steam and PipeWire are stand-ins in the tests, so a change to the black or the sound still needs a check on a handheld.
+
+## Credits
+
+- [Decky Loader](https://decky.xyz) and [@decky/ui](https://github.com/SteamDeckHomebrew/decky-frontend-lib) - the plugin loader and the interface library
+- [DeckyKit-RS](https://github.com/Rayekkk/DeckyKit-RS) - the shared backend code, panel parts and updater of my plugins
+- DeckyReloaded contributors - the original of `main.py`
+
+Component licenses are listed in [NOTICE](../NOTICE).

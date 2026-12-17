@@ -1,6 +1,6 @@
 {
   "name": "deckyblackout",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Rayekkk/DeckyBlackout.git"
@@ -33,6 +33,7 @@
     "typescript": "^6.0.3"
   },
   "decky": {
+    "folder": "DeckyBlackout",
     "files": ["main.py", "plugin.json", "package.json", "CHANGELOG.md", "LICENSE", "ADDITIONAL-TERMS.md", "NOTICE", "dist", "bin"],
     "python": ["3.14"]
   }

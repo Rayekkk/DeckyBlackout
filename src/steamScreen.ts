@@ -20,13 +20,22 @@ interface CompositionStore {
   RemoveMinimumCompositionStateRequest(level: number, token: string): void;
   GetCompositionState(): number | null;
 }
-interface MainWindow { BrowserWindow?: Window; CompositionStateStore?: Partial<CompositionStore> }
+interface MainWindow {
+  BrowserWindow?: Window;
+  CompositionStateStore?: Partial<CompositionStore>;
+  MenuStore?: { GetOpenSideMenu?(): number };
+}
 
 const ID = "decky-blackout";
 /** The controller buttons as Steam hands them to the focused element of its window. */
 const BUTTON_EVENTS = ["vgp_onbuttondown", "vgp_onbuttonup"];
 /** Steam's button codes (GamepadButton in @decky/ui): 1 to 26 are ordinary, 27 is Steam, 28 is Quick Access. */
 const LAST_ORDINARY_BUTTON = 26;
+const LATE_MS = 100;
+const SYSTEM_BUTTONS = [27, 28];
+
+/** What was used under the black. button: an ordinary one, pressed and let go. system: Steam or Quick Access. */
+export type Input = "button" | "system" | "touch";
 
 let said = "";
 /** Says each problem once, not at every check. */
@@ -43,6 +52,18 @@ const mainWindow = () => attempt(() => (window as {
   SteamUIStore?: { WindowStore?: { GamepadUIMainWindowInstance?: MainWindow } };
 }).SteamUIStore?.WindowStore?.GamepadUIMainWindowInstance);
 
+/** Steam's messages of the ordinary controller buttons, in all its windows and with codes of their own; silent while a
+ *  game has the controls. Undefined when this Steam has none, else what ends them. */
+export function onControllerButton(handler: (code: number, down: boolean) => void): (() => void) | undefined {
+  type Registration = { unregister?: () => void } | (() => void) | undefined;
+  const registration = attempt(() => (window as { SteamClient?: { Input?: {
+    RegisterForControllerInputMessages?: (handler: (pad: number, code: number, down: boolean) => void) => Registration;
+  } } }).SteamClient?.Input?.RegisterForControllerInputMessages?.((_pad, code, down) => handler(code, down)));
+  return registration && (() => {
+    attempt(() => typeof registration === "function" ? registration() : registration.unregister?.());
+  });
+}
+
 const compositionStore = (): CompositionStore | undefined => {
   const store = mainWindow()?.CompositionStateStore;
   const complete = store && (["Add", "Change", "Remove"] as const)
@@ -58,9 +79,13 @@ export class SteamScreen {
   private keepControls = false;
   /** The ordinary button that went down under the black and is still held. */
   private pressed = 0;
+  private messages?: () => void;
+  /** The same from the messages, and the wait for the better source. */
+  private messaged?: number;
+  private late?: ReturnType<typeof setTimeout>;
 
-  /** @param onButton an ordinary button was pressed and let go under the black, while it takes the controls */
-  constructor(private readonly onButton: () => void) {}
+  /** @param onInput something was used under the black, while it takes the controls */
+  constructor(private readonly onInput: (input: Input) => void) {}
 
   /** Draws the black, or corrects what is there; called again every second, so a rebuilt window gets it back. */
   show(strength: number, keepControls: boolean) {
@@ -98,8 +123,11 @@ export class SteamScreen {
       this.view = view;
       view.document.getElementById(ID)?.remove();  // left by a plugin that could not clean up
       this.element.id = ID;
+      // a click is a touch that ended: nothing of it is left for what is under the black
+      this.element.addEventListener("click", () => attempt(() => this.onInput("touch")));
       view.document.body.appendChild(this.element);
       for (const name of BUTTON_EVENTS) view.addEventListener(name, this.swallow, true);
+      this.messages = onControllerButton(this.message);
     }
     Object.assign(this.element!.style, {
       position: "fixed", inset: "0", zIndex: "2147483000", background: "#000",
@@ -111,6 +139,9 @@ export class SteamScreen {
     const { view, element } = this;
     this.view = this.element = undefined;
     this.pressed = 0;
+    this.messages?.();
+    this.messages = this.messaged = undefined;
+    clearTimeout(this.late);
     for (const name of BUTTON_EVENTS) attempt(() => view?.removeEventListener(name, this.swallow, true));
     element?.remove();
   }
@@ -119,7 +150,11 @@ export class SteamScreen {
    *  and must pass: they open the menu that turns the black off. So does any code not known to be an ordinary button. */
   private swallow = (event: Event) => {
     const { button, is_repeat } = (event as CustomEvent<{ button?: number; is_repeat?: boolean } | undefined>).detail ?? {};
-    if (this.keepControls || !button || button > LAST_ORDINARY_BUTTON) return;
+    if (this.keepControls || !button) return;
+    if (button > LAST_ORDINARY_BUTTON) {
+      if (SYSTEM_BUTTONS.includes(button) && event.type === BUTTON_EVENTS[0]) attempt(() => this.onInput("system"));
+      return;
+    }
     event.preventDefault();
     event.stopImmediatePropagation();
     if (event.type === BUTTON_EVENTS[0]) {
@@ -128,7 +163,21 @@ export class SteamScreen {
     } else if (button === this.pressed) {
       // Only now: a game that got the controls back with the button still down would take it for a press.
       this.pressed = 0;
-      attempt(this.onButton);
+      attempt(() => this.onInput("button"));
+    }
+  };
+
+  /** The first button after a touch only ends Steam's touch mode, and its press never comes as an event. The messages tell
+   *  of it. They also tell of buttons pressed in a menu above the black, which are not meant for it. */
+  private message = (code: number, down: boolean) => {
+    if (this.keepControls) return;
+    if (down) {
+      this.messaged = attempt(() => mainWindow()?.MenuStore?.GetOpenSideMenu?.()) === 0 ? code : undefined;
+    } else if (code === this.messaged) {
+      this.messaged = undefined;
+      // after the event, if there is one
+      clearTimeout(this.late);
+      this.late = setTimeout(() => attempt(() => this.onInput("button")), LATE_MS);
     }
   };
 
