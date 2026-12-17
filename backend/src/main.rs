@@ -279,9 +279,14 @@ fn plugin<P: Pactl + 'static>(
 }
 
 fn main() {
-    let muted = dk::plugin::runtime_dir()
-        .unwrap_or_default()
-        .join("muted.json");
+    let folders = (dk::plugin::settings_dir(), dk::plugin::runtime_dir());
+    let (Some(settings), Some(data)) = folders else {
+        eprintln!(
+            "Decky Blackout cannot start: Decky did not say where the settings and data folders are"
+        );
+        std::process::exit(1);
+    };
+    let muted = data.join("muted.json");
     if std::env::args().nth(1).as_deref() == Some(GUARD) {
         return Guard::serve(muted);
     }
@@ -298,14 +303,14 @@ fn main() {
         Rc::new(RefCell::new(state)),
         Rc::new(Audio::open(System, muted)),
         updater(&home, &version),
-        dk::plugin::settings_dir()
-            .unwrap_or_default()
-            .join("settings.json"),
+        settings.join("settings.json"),
         boot.trim().to_owned(),
         Ready::new(),
     )
     .run()
 }
 
+#[cfg(all(test, unix))]
+mod process_tests;
 #[cfg(test)]
 mod tests;

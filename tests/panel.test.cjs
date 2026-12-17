@@ -54,8 +54,8 @@ function fakeSteam({ game = false, store = true } = {}) {
 }
 
 /** The started plugin; `state` answers the first read (null: the backend stays silent). */
-async function start(steam, state = {}) {
-  const h = harness({ ui: steam.ui, globals: steam.globals, keep: ['Content'], responses: { report_screen: { ok: true } } });
+async function start(steam, state = {}, responses = { report_screen: { ok: true } }) {
+  const h = harness({ ui: steam.ui, globals: steam.globals, keep: ['Content'], responses });
   const plugin = h.exports.default();
   const blackout = plugin.content.props.blackout;
   await settle();
@@ -105,7 +105,7 @@ test('with a silent backend the screen still turns black and back, and the panel
   const steam = fakeSteam({ game: true });
   const { panel, h } = await start(steam, null);
   toggle(panel()).props.onChange(true);
-  assert.ok(steam.black());
+  assert.equal(steam.black().style.opacity, '1');
   toggle(panel()).props.onChange(false);
   assert.equal(steam.black(), undefined);
   h.fail('get_state');  // dropped by the queue: a write is waiting
@@ -351,7 +351,7 @@ test('input, a game and sleep start the time anew', async () => {
   const steam = fakeSteam();
   const { h } = await start(steam, { auto_black: true, auto_minutes: 1 });
   for (const use of [
-    () => [...steam.inputs][0](), () => steam.move('pointerdown'), () => steam.move('keydown'),
+    () => [...steam.inputs][0](), () => steam.move('pointerdown'), () => steam.move('keydown'), () => steam.move('wheel'),
     () => steam.move('mousemove', { movementX: 3, movementY: 0 }),
   ]) { await pass(h, 50); use(); }
   await pass(h, 50);
@@ -457,4 +457,246 @@ test('a clock set back keeps the black reported and the automatic black on time'
     if (auto) assert.ok(steam.black());
     else assert.ok(reports().length - before >= 6);  // unreported for 25 s, the backend gives the sound back
   }
+});
+
+test('every switch and slider reaches the backend, and a refusal is said under it', async () => {
+  const steam = fakeSteam();
+  const { h, panel } = await start(steam, { auto_black: true });
+  panel(); await settle(); h.respond('get_state', ok({ auto_black: true })); await settle();
+  const refused = { ok: false, error: 'No space', state: { ...base, auto_black: true } };
+  for (const [label, name, on] of [['Turn on when not used', 'auto_black', false], ['With any button', 'exit_on_button', true],
+    ['When the console wakes up', 'exit_on_wake', true], ['Mute sound', 'mute_sound', true], ['Mute microphone', 'mute_microphone', true],
+    ['Keep controls active', 'keep_controls', true], ['Return after a console restart', 'after_restart', true]]) {
+    toggle(panel(), label).props.onChange(on);
+    assert.equal(toggle(panel(), label).props.checked, on, label);  // at once
+    await settle();
+    assert.deepEqual(h.respond('set_option', refused).args, [name, on]);
+    await settle();
+    assert.equal(toggle(panel(), label).props.checked, !on, label);
+    assert.ok(findText(toggle(panel(), label), 'No space'), label);
+  }
+  for (const [label, name] of [['Strength', 'set_strength'], ['After', 'set_auto_minutes']]) {
+    const slider = () => find(panel(), 'SliderField', label);
+    for (const value of [30, 40, 50]) slider().props.onChange(value);
+    h.advance(300);
+    await settle();
+    assert.deepEqual(h.respond(name, refused).args, [50]);
+    await settle();
+    assert.deepEqual(h.calls.filter(c => c.name === name).length, 1);
+    assert.ok(findText(slider(), 'No space'), label);
+  }
+});
+
+test('the panel offers only what works: no time without the automatic black, no controls beside any button', async () => {
+  const steam = fakeSteam();
+  const { panel } = await start(steam, { exit_on_button: true, keep_controls: true });
+  assert.equal(find(panel(), 'SliderField', 'After'), undefined);
+  assert.equal(toggle(panel(), 'Keep controls active').props.checked, false);
+});
+
+test('a retry reads the settings that could not be read', async () => {
+  const steam = fakeSteam();
+  const { h, panel } = await start(steam, null);
+  panel();
+  await settle();
+  h.fail('get_state');
+  await settle();
+  while (h.calls.some(c => c.name === 'get_state' && !c.settled)) { h.fail('get_state'); await settle(); }
+  const retry = all(panel()).find(n => n.props?.onClick && findText(n, 'Try again'));
+  retry.props.onClick();
+  await settle();
+  h.respond('get_state', ok({ strength: 60 }));
+  await settle();
+  assert.equal(find(panel(), 'SliderField', 'Strength').props.value, 60);
+});
+
+test('About goes back to the panel', async () => {
+  const steam = fakeSteam();
+  const { panel } = await start(steam);
+  const press = text => {
+    const { props } = all(panel()).filter(n => n.props?.onClick || n.props?.onActivate).findLast(n => findText(n, text));
+    (props.onClick ?? props.onActivate)();
+  };
+  press('· updates');
+  assert.equal(toggle(panel()), undefined);
+  press('Decky Blackout');
+  assert.ok(toggle(panel()));
+});
+
+test('a closed panel is not written to, and the check every second does not draw it again', async () => {
+  const steam = fakeSteam();
+  const { h, blackout, panel } = await start(steam, { on: true });
+  panel(); await settle(); h.respond('get_state', ok({ on: true })); await settle();
+  let before = h.writes;
+  h.advance(5000);
+  await settle();
+  assert.equal(h.writes, before);
+  h.unmount();
+  before = h.writes;
+  blackout.turn(false);
+  await settle();
+  assert.equal(h.writes, before);
+});
+
+test('a black that ends while a report is on its way is reported too, so the sound comes back', async () => {
+  const steam = fakeSteam();
+  const { h, blackout, reports } = await start(steam, { on: true, mute_sound: true }, {});
+  blackout.turn(false);
+  await settle();
+  assert.deepEqual(reports(), ['covered']);
+  h.respond('report_screen', { ok: true });
+  await settle();
+  assert.deepEqual(reports(), ['covered', 'off']);
+  // a backend that does not answer is not asked again at once
+  blackout.turn(true);
+  h.fail('report_screen');
+  await settle();
+  assert.equal(reports().length, 2);
+});
+
+test('an automatic black that could not be saved stays an automatic one', async () => {
+  const steam = fakeSteam();
+  const { h, blackout } = await start(steam);
+  blackout.turn(true, true);
+  await settle();
+  h.respond('set_on', { ok: false, error: 'No space', state: base });
+  await settle();
+  void blackout.refresh();
+  await settle();
+  h.fail('get_state');  // the backend is gone: nothing to save to
+  await settle();
+  assert.equal(h.calls.filter(c => c.name === 'set_on').length, 1);
+  void blackout.refresh();
+  await settle();
+  h.respond('get_state', ok());
+  await settle();
+  assert.deepEqual(h.respond('set_on', ok({ on: true, auto: true })).args, [true, true]);
+});
+
+test('sleep is not a time without input', async () => {
+  const steam = fakeSteam();
+  const { h } = await start(steam, { auto_black: true, auto_minutes: 1 });
+  await pass(h, 50);
+  const { now } = h.window.Date;
+  h.window.Date.now = () => now() + 3_600_000;  // an hour passed while nothing ran
+  await pass(h, 50);
+  assert.equal(steam.black(), undefined);
+  await pass(h, 14);
+  assert.ok(steam.black());
+});
+
+test('turning the automatic black off stops the listening', async () => {
+  const steam = fakeSteam();
+  const { h, blackout } = await start(steam, { auto_black: true });
+  await pass(h, 4);
+  assert.equal(steam.inputs.size, 1);
+  blackout.setOption('auto_black', false);
+  await pass(h, 4);
+  assert.equal(steam.inputs.size + steam.listeners.length, 0);
+});
+
+test('only open Steam windows are listened to; without any nothing turns on by itself', async () => {
+  const steam = fakeSteam();
+  const { h, panel } = await start(steam, { auto_black: true, auto_minutes: 1 });
+  await pass(h, 4);
+  const count = steam.listeners.length;
+  steam.rebuild();
+  await pass(h, 4);
+  assert.equal(steam.listeners.length, count);
+  for (const trees of [() => [], () => { throw new Error('gone'); }]) {
+    steam.ui.getGamepadNavigationTrees = trees;
+    await pass(h, 120);
+    assert.equal(steam.black(), undefined);
+    assert.ok(findText(panel(), 'does not say when the console is used'));
+  }
+});
+
+test('waking up with a normal screen saves nothing', async () => {
+  const steam = fakeSteam();
+  const { h } = await start(steam, { exit_on_wake: true });
+  steam.wake();
+  await settle();
+  assert.equal(h.calls.some(c => c.name === 'set_on'), false);
+});
+
+test('turning on and off leaves no timer, and removing the plugin ends the wait for a silent backend', async () => {
+  const steam = fakeSteam();
+  const { h, blackout } = await start(steam);
+  const running = () => h.intervals.filter(t => !t.done).length;
+  const before = running();
+  for (let i = 0; i < 5; i++) { blackout.turn(true); blackout.turn(false); }
+  assert.equal(running(), before);
+  const silent = await start(fakeSteam(), null);
+  silent.h.fail('get_state');
+  await settle();
+  silent.plugin.onDismount();
+  silent.h.advance(60000);
+  await settle();
+  assert.equal(silent.h.calls.filter(c => c.name === 'get_state').length, 1);
+});
+
+test('a button let go just before the black was turned off and on again does not end the new one', async () => {
+  const steam = fakeSteam();
+  const { h, blackout } = await start(steam, { exit_on_button: true });
+  blackout.turn(true);
+  steam.message(0, true); steam.message(0, false);
+  blackout.turn(false); blackout.turn(true);
+  h.advance(500);
+  assert.ok(steam.black());
+});
+
+test('a new window store gets the request, the old one gives it back', async () => {
+  const steam = fakeSteam({ game: true });
+  const { h, blackout } = await start(steam, { on: true });
+  const counts = [0, 0, 0];
+  steam.instance.CompositionStateStore = {
+    AddMinimumCompositionStateRequest: level => { counts[level]++; }, RemoveMinimumCompositionStateRequest: level => { counts[level]--; },
+    ChangeMinimumCompositionStateRequest: (from, to) => { counts[from]--; counts[to]++; }, GetCompositionState: () => 2,
+  };
+  h.advance(1000);
+  assert.deepEqual([steam.counts[2], counts], [0, [0, 0, 1]]);
+  blackout.turn(false);
+  assert.deepEqual(counts, [0, 0, 0]);
+});
+
+test('a Steam that changed inside still gets a black, once, and nothing throws', async () => {
+  const steam = fakeSteam({ game: true });
+  const body = steam.instance.BrowserWindow;
+  const left = body.document.createElement('div');
+  left.id = 'decky-blackout';
+  body.document.body.appendChild(left);  // from a plugin that was killed
+  steam.instance.CompositionStateStore = { GetCompositionState: () => 3 };  // the requests are gone
+  const off = [];
+  steam.globals.SteamClient.Input.RegisterForControllerInputMessages = () => () => { off.push(1); };
+  steam.globals.SteamUIStore = undefined;
+  const { blackout } = await start(steam, { on: true });
+  assert.equal(body.children.length, 1);
+  assert.notEqual(body.children[0], left);
+  assert.equal(blackout.get().status, 'game');  // Steam does not say more than that a game runs
+  blackout.turn(false);
+  assert.equal(body.children.length, 0);
+  assert.equal(off.length, 1);
+  const partly = fakeSteam({ game: true });
+  partly.instance.CompositionStateStore = { GetCompositionState: () => 3 };
+  const { blackout: other } = await start(partly, { on: true });
+  assert.equal(other.get().canCoverGames, false);
+});
+
+test('updates are looked for without opening the panel', async () => {
+  const { h } = await start(fakeSteam());
+  h.advance(60000);
+  await settle();
+  assert.ok(h.calls.some(c => c.name === 'updates_check'));
+});
+
+test('a slider still being moved is saved before the settings are read again', async () => {
+  const steam = fakeSteam();
+  const { h, blackout } = await start(steam);
+  const before = h.calls.length;
+  blackout.setStrength(40);
+  h.emit('changed');
+  await settle();
+  h.respond('set_strength', ok({ strength: 40 }));
+  await settle();
+  assert.deepEqual(h.calls.slice(before).map(c => c.name).filter(n => n !== 'report_screen'), ['set_strength', 'get_state']);
 });

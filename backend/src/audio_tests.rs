@@ -31,6 +31,8 @@ struct World {
     sink: &'static str,
     source: &'static str,
     refuse: bool,
+    /// What `pactl` prints instead of its lists.
+    prints: Option<String>,
     changes: usize,
 }
 type Shared = Rc<RefCell<World>>;
@@ -71,6 +73,7 @@ impl Pactl for Shared {
                 json!({"default_sink_name": world.sink, "default_source_name": world.source})
                     .to_string()
             }
+            ["-f", "json", "list", _] if world.prints.is_some() => world.prints.clone().unwrap(),
             ["-f", "json", "list", kind] => {
                 let mut list = vec![json!({"name": null}), json!("broken")];
                 for (of, name, port, ports) in &world.devices {
@@ -171,6 +174,16 @@ fn what_the_user_muted_or_unmuted_stays_so() {
     *world.borrow_mut().muted("mic", "internal") = false;
     wait(audio.sync(ON));
     assert!(*world.borrow_mut().muted("mic", "internal"));
+}
+
+#[test]
+fn what_the_user_muted_stays_so_after_a_kill() {
+    let (folder, world) = (Folder::new("user-kill"), World::console());
+    *world.borrow_mut().muted("card", "speaker") = true;
+    wait(folder.open(&world).sync(ON));
+    wait(folder.open(&world).sync(OFF));
+    assert!(*world.borrow_mut().muted("card", "speaker"));
+    assert!(!*world.borrow_mut().muted("mic", "internal"));
 }
 
 #[test]
@@ -305,4 +318,128 @@ fn only_changes_of_devices_count() {
     ] {
         assert!(!matters(line), "{line}");
     }
+}
+
+#[test]
+fn output_that_is_not_a_list_of_devices_mutes_nothing_and_forgets_nothing() {
+    let (folder, world) = (Folder::new("output"), World::console());
+    let list = r#"[{"name": "card", "mute": false, "active_port": "speaker"}]"#;
+    let cut = (0..list.len()).map(|end| &list[..end]);
+    let whole = [
+        "null",
+        "{}",
+        "5",
+        "[[], 5, null]",
+        r#"[{"name": 5, "mute": false}]"#,
+        r#"[{"name": "card", "mute": "no"}]"#,
+        "Connection failure",
+    ];
+    let audio = folder.open(&world);
+    for text in cut.clone().chain(whole) {
+        world.borrow_mut().prints = Some(text.to_owned());
+        wait(audio.sync(ON));
+        assert_eq!(world.borrow().changes, 0, "{text}");
+    }
+    world.borrow_mut().prints = None;
+    wait(audio.sync(ON));
+    assert!(*world.borrow_mut().muted("card", "speaker"));
+    for text in cut.chain(whole) {
+        world.borrow_mut().prints = Some(text.to_owned());
+        wait(audio.sync(OFF));
+        assert!(audio.busy(OFF), "{text}");
+    }
+    world.borrow_mut().prints = None;
+    wait(audio.sync(OFF));
+    assert!(!*world.borrow_mut().muted("card", "speaker"));
+}
+
+#[test]
+fn the_placeholder_of_a_console_without_sound_is_not_muted() {
+    let (folder, world) = (Folder::new("null"), World::console());
+    world.borrow_mut().devices = vec![("sink", NO_DEVICE, "", vec![("", false)])];
+    world.borrow_mut().sink = NO_DEVICE;
+    let audio = folder.open(&world);
+    wait(audio.sync(ON));
+    assert_eq!(world.borrow().changes, 0);
+    assert_eq!(audio.error(), None);
+}
+
+#[test]
+fn a_full_disk_does_not_keep_the_sound_muted() {
+    let (folder, world) = (Folder::new("full-off"), World::console());
+    let audio = folder.open(&world);
+    wait(audio.sync(ON));
+    fault::fail_after_bytes(0, fault::ENOSPC);
+    wait(audio.sync(OFF));
+    fault::clear();
+    assert!(!*world.borrow_mut().muted("card", "speaker"));
+    assert!(!*world.borrow_mut().muted("mic", "internal"));
+    // the file still names them: it is written again, else the next start would unmute what the user muted
+    assert!(audio.error().is_some() && audio.busy(OFF));
+    wait(audio.sync(OFF));
+    assert!(!audio.busy(OFF));
+    assert!(!folder.open(&world).busy(OFF));
+}
+
+/// Runs the plugin's loop beside `script`, on a clock that jumps to the next timer.
+fn following(
+    name: &str,
+    world: &Shared,
+    script: impl AsyncFnOnce(crate::Shared, Rc<tokio::sync::Notify>),
+) {
+    let folder = Folder::new(name);
+    let mut state = crate::State::new("a".to_owned());
+    state.on = true;
+    state.set_option(&json!("mute_sound"), true).unwrap();
+    let state = Rc::new(RefCell::new(state));
+    let changed = Rc::new(tokio::sync::Notify::new());
+    let audio = Rc::new(folder.open(world));
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .start_paused(true)
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        tokio::select! {
+            () = crate::follow(state.clone(), audio, changed.clone()) => unreachable!(),
+            () = script(state, changed) => {}
+        }
+    });
+}
+const SOON: Duration = Duration::from_millis(50);
+
+#[test]
+fn the_sound_follows_what_is_reported_of_the_screen() {
+    let world = World::console();
+    let muted = || *world.borrow_mut().muted("card", "speaker");
+    following("follow", &world, async |state, changed| {
+        tokio::time::sleep(SOON).await;
+        assert!(!muted(), "nothing is reported yet");
+        for (status, expected) in [("covered", true), ("failed", false), ("covered", true)] {
+            state.borrow_mut().report(&json!(status)).unwrap();
+            changed.notify_one();
+            tokio::time::sleep(SOON).await;
+            assert_eq!(muted(), expected, "{status}");
+        }
+        // a black that ends without a word, as when Steam closed: seen at the next look
+        state.borrow_mut().on = false;
+        tokio::time::sleep(crate::CHECK + SOON).await;
+        assert!(!muted());
+    });
+}
+
+#[test]
+fn a_refused_mute_is_shown_and_tried_again_without_a_click() {
+    let world = World::console();
+    world.borrow_mut().refuse = true;
+    following("retry", &world, async |state, changed| {
+        state.borrow_mut().report(&json!("covered")).unwrap();
+        changed.notify_one();
+        tokio::time::sleep(SOON).await;
+        assert!(state.borrow().sound_error.is_some());
+        world.borrow_mut().refuse = false;
+        tokio::time::sleep(crate::CHECK + SOON).await;
+        assert!(*world.borrow_mut().muted("card", "speaker"));
+        assert_eq!(state.borrow().sound_error, None);
+    });
 }

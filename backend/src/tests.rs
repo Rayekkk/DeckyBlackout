@@ -102,6 +102,11 @@ fn bad_values_are_refused_with_the_state_as_it_is() {
             json!(50.5),
             "Strength must be a whole number from 20 to 100.",
         ),
+        (
+            "set_auto_minutes",
+            json!(0),
+            "The time must be a whole number of minutes from 1 to 60.",
+        ),
         ("report_screen", json!("black"), "Unknown screen status."),
     ] {
         let before = state(&plugin);
@@ -264,6 +269,8 @@ fn an_automatic_black_is_shown_but_not_saved() {
     );
     assert_eq!(file()["on"], true);
     assert_eq!(on(json!(5)), state(&plugin));
+    let answer = plugin.call("set_on", vec![json!(true), json!(5)]).unwrap();
+    assert_eq!(answer["error"], "auto must be true or false.");
 }
 
 #[test]
