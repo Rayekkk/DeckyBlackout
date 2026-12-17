@@ -6,6 +6,7 @@
 // SteamScreen sees, not what was asked for.
 import { addEventListener, callable, removeEventListener } from "@decky/api";
 import { Result, settle } from "@rayek/deckykit/frontend/result";
+import { watchRunningApp } from "@rayek/deckykit/frontend/steamInternals";
 import { notify } from "@rayek/deckykit/frontend/ui";
 import { createWriteQueue, QueueView } from "@rayek/deckykit/frontend/writeQueue";
 import { ScreenStatus, SteamScreen } from "./steamScreen";
@@ -15,13 +16,15 @@ export const SILENT = "The plugin's backend is not answering. Changes last until
 /** A call that Decky could not deliver comes back without a reason. */
 export const reason = (text?: string) => !text || text === "Unknown error" ? SILENT : text;
 
-export interface State {
+/** The switches the backend keeps (OPTIONS in backend/src/state.rs). */
+export type Option = "keep_controls" | "after_restart" | "exit_on_button" | "exit_on_wake" | "mute_sound" | "mute_microphone";
+export interface State extends Record<Option, boolean> {
   on: boolean;
   /** Percent of the picture taken away: 100 is black. */
   strength: number;
-  keep_controls: boolean;
-  after_restart: boolean;
   screen: ScreenStatus | "unknown";
+  /** Why the sound is not as the switches say; null when it is. */
+  sound_error: string | null;
 }
 export interface View extends QueueView<State> {
   on: boolean;
@@ -32,8 +35,7 @@ export interface View extends QueueView<State> {
 const getState = callable<[], Result<State>>("get_state");
 const setOn = callable<[on: boolean], Result<State>>("set_on");
 const setStrength = callable<[percent: number], Result<State>>("set_strength");
-const setKeepControls = callable<[keep: boolean], Result<State>>("set_keep_controls");
-const setAfterRestart = callable<[keep: boolean], Result<State>>("set_after_restart");
+const setOption = callable<[name: Option, on: boolean], Result<State>>("set_option");
 const reportScreen = callable<[status: ScreenStatus], Result<never>>("report_screen");
 
 /** How often the black is checked while it is on: Steam may rebuild its window or put the game back on top. */
@@ -46,7 +48,7 @@ const SLIDER_MS = 300;
 export class Blackout {
   private readonly queue = createWriteQueue<State>(getState,
     { onError: result => notify(NAME, reason(result.error)) });
-  private readonly screen = new SteamScreen();
+  private readonly screen = new SteamScreen(() => this.leave("exit_on_button"));
   private readonly listeners = new Set<() => void>();
   private on = false;
   private clicks = 0;
@@ -58,16 +60,19 @@ export class Blackout {
   private reported?: { status: ScreenStatus; at: number };
   private reporting = false;
   private stopped = false;
+  private unwatch?: () => void;
   private view: View = this.look();
 
   start() {
     this.queue.subscribe(this.follow);
     addEventListener("changed", this.changed);
+    this.unwatch = watchRunningApp("DeckyBlackout", { check: async () => {}, resume: () => this.leave("exit_on_wake") });
     void this.load();
   }
 
   stop() {
     this.stopped = true;
+    this.unwatch?.();
     clearTimeout(this.retry);
     clearInterval(this.timer);
     removeEventListener("changed", this.changed);
@@ -98,11 +103,8 @@ export class Blackout {
   setStrength(percent: number) {
     void this.queue.write("strength", () => setStrength(percent), { patch: { strength: percent }, delayMs: SLIDER_MS });
   }
-  setKeepControls(keep: boolean) {
-    void this.queue.write("keep_controls", () => setKeepControls(keep), { patch: { keep_controls: keep } });
-  }
-  setAfterRestart(keep: boolean) {
-    void this.queue.write("after_restart", () => setAfterRestart(keep), { patch: { after_restart: keep } });
+  setOption(name: Option, on: boolean) {
+    void this.queue.write(name, () => setOption(name, on), { patch: { [name]: on } });
   }
 
   /** The panel opened, or the backend's state changed: read it, and save again what could not be saved. */
@@ -110,6 +112,11 @@ export class Blackout {
     await this.queue.flush();
     await this.queue.read();
     if (this.unsaved && !this.queue.get().error && !this.stopped) this.turn(this.on);
+  }
+
+  /** A button or a wake-up turns the black off, if the user wants that. */
+  private leave(by: Option) {
+    if (this.on && !this.stopped && this.queue.get().state?.[by]) this.turn(false);
   }
 
   private changed = () => { void this.refresh(); };
@@ -130,7 +137,8 @@ export class Blackout {
     if (this.stopped) return;
     const { state } = this.queue.get();
     if (this.on) {
-      this.screen.show(state?.strength ?? 100, state?.keep_controls ?? false);
+      // a button that turns the black off cannot also play the game under it
+      this.screen.show(state?.strength ?? 100, !!state?.keep_controls && !state.exit_on_button);
       this.timer ??= setInterval(this.draw, CHECK_MS);
     } else {
       this.screen.hide();

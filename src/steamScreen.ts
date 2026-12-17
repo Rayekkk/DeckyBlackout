@@ -56,6 +56,11 @@ export class SteamScreen {
   private view?: Window;
   private held?: { store: CompositionStore; level: number };
   private keepControls = false;
+  /** The ordinary button that went down under the black and is still held. */
+  private pressed = 0;
+
+  /** @param onButton an ordinary button was pressed and let go under the black, while it takes the controls */
+  constructor(private readonly onButton: () => void) {}
 
   /** Draws the black, or corrects what is there; called again every second, so a rebuilt window gets it back. */
   show(strength: number, keepControls: boolean) {
@@ -105,6 +110,7 @@ export class SteamScreen {
   private erase() {
     const { view, element } = this;
     this.view = this.element = undefined;
+    this.pressed = 0;
     for (const name of BUTTON_EVENTS) attempt(() => view?.removeEventListener(name, this.swallow, true));
     element?.remove();
   }
@@ -112,10 +118,18 @@ export class SteamScreen {
   /** A button must not press something in Steam that nobody can see. The Steam and Quick Access buttons come the same way
    *  and must pass: they open the menu that turns the black off. So does any code not known to be an ordinary button. */
   private swallow = (event: Event) => {
-    const button = (event as CustomEvent<{ button?: number } | undefined>).detail?.button;
+    const { button, is_repeat } = (event as CustomEvent<{ button?: number; is_repeat?: boolean } | undefined>).detail ?? {};
     if (this.keepControls || !button || button > LAST_ORDINARY_BUTTON) return;
     event.preventDefault();
     event.stopImmediatePropagation();
+    if (event.type === BUTTON_EVENTS[0]) {
+      // A repeat is of a press from before the black, for example the one that turned it on.
+      if (!is_repeat) this.pressed = button;
+    } else if (button === this.pressed) {
+      // Only now: a game that got the controls back with the button still down would take it for a press.
+      this.pressed = 0;
+      attempt(this.onButton);
+    }
   };
 
   /** Steam counts the requests of each level: every added one is removed once, at the level it has. */

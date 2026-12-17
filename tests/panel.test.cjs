@@ -5,7 +5,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { harness, all, find, findText, settle } = require('./frontend_harness.cjs');
 
-const base = { on: false, strength: 100, keep_controls: false, after_restart: false, screen: 'off' };
+const base = { on: false, strength: 100, keep_controls: false, after_restart: false, exit_on_button: false, exit_on_wake: false,
+  mute_sound: false, mute_microphone: false, screen: 'off', sound_error: null };
 const ok = (over = {}) => ({ ok: true, state: { ...base, ...over } });
 
 /** Steam's main window: a body, listeners, and the counter of requests for each level. `game`: one is running. */
@@ -31,12 +32,14 @@ function fakeSteam({ game = false, store = true } = {}) {
   const instance = steam.instance = { BrowserWindow: newWindow(), CompositionStateStore: store ? composition : undefined };
   steam.rebuild = () => { for (const c of instance.BrowserWindow.children) c.isConnected = false; instance.BrowserWindow = newWindow(); };
   steam.black = () => instance.BrowserWindow?.children[0];
-  steam.press = (button = 1) => {
-    const e = { detail: { button }, stopped: false, preventDefault() {}, stopImmediatePropagation() { this.stopped = true; } };
-    for (const [name, fn] of [...listeners]) if (name === 'vgp_onbuttondown') fn(e);
+  steam.press = (button = 1, type = 'vgp_onbuttondown', is_repeat = false) => {
+    const e = { type, detail: { button, is_repeat }, stopped: false, preventDefault() {}, stopImmediatePropagation() { this.stopped = true; } };
+    for (const [name, fn] of [...listeners]) if (name === type) fn(e);
     return e.stopped ? 'swallowed' : 'passed';
   };
-  steam.globals = { SteamUIStore: { WindowStore: { GamepadUIMainWindowInstance: instance } },
+  steam.release = button => steam.press(button, 'vgp_onbuttonup');
+  steam.globals = { SleepManager: { RegisterForNotifyResumeFromSuspend: fn => { steam.wake = fn; return () => { steam.wake = undefined; }; } },
+    SteamUIStore: { WindowStore: { GamepadUIMainWindowInstance: instance } },
     document: newWindow().document };
   steam.ui = { Router: { get MainRunningApp() { return steam.game ? { appid: 1 } : null; } }, findSP: () => instance.BrowserWindow };
   return steam;
@@ -168,12 +171,12 @@ test('keeping the controls leaves touch and buttons to the game, else both stop 
   for (const button of [1, 2, 12, 26]) assert.equal(steam.press(button), 'swallowed');
   // Steam, Quick Access and codes a new Steam may add: the way out must stay open
   for (const button of [27, 28, 29, undefined]) assert.equal(steam.press(button ?? null), 'passed');
-  blackout.setKeepControls(true);
+  blackout.setOption('keep_controls', true);
   assert.equal(steam.black().style.pointerEvents, 'none');
   assert.equal(steam.press(), 'passed');
   assert.deepEqual(steam.counts, [0, 1, 0, 0, 0]);
   await settle();
-  h.respond('set_keep_controls', ok({ on: true, keep_controls: true }));
+  h.respond('set_option', ok({ on: true, keep_controls: true }));
   await settle();
   blackout.turn(false);
   assert.deepEqual(steam.counts, [0, 0, 0, 0, 0]);
@@ -250,9 +253,64 @@ test('removing the plugin leaves no black, no request and no timer', async () =>
   assert.equal(steam.black(), undefined);
   assert.deepEqual(steam.counts, [0, 0, 0, 0, 0]);
   assert.equal(steam.listeners.length, 0);
+  assert.equal(steam.wake, undefined);
   h.emit('changed');
   h.advance(60000);
   await settle();
   assert.equal(steam.black(), undefined);
   assert.equal(h.intervals.filter(t => !t.done).length, 0);
+});
+
+test('any button turns the black off when it is let go, and twenty times in a row the controls are free again', async () => {
+  const steam = fakeSteam({ game: true });
+  const { blackout, h, reports } = await start(steam, { on: true, exit_on_button: true, keep_controls: true });
+  for (let i = 0; i < 20; i++) {
+    blackout.turn(true);
+    assert.equal(steam.counts[2], 1);  // keep_controls waits while a button turns the black off
+    assert.equal(steam.press(1 + i), 'swallowed');
+    assert.ok(steam.black());
+    assert.equal(steam.release(1 + i), 'swallowed');
+    assert.equal(steam.black(), undefined);
+    assert.deepEqual(steam.counts, [0, 0, 0, 0, 0]);
+    assert.equal(steam.press(1 + i), 'passed');
+    await settle();
+  }
+  h.respond('set_on', ok({ on: false, exit_on_button: true }));
+  await settle();
+  assert.equal(blackout.get().on, false);
+  assert.equal(reports().at(-1), 'off');
+});
+
+test('the press that turned the black on does not turn it off, nor do the system buttons', async () => {
+  const steam = fakeSteam();
+  const { blackout } = await start(steam, { exit_on_button: true });
+  blackout.turn(true);
+  steam.press(1, 'vgp_onbuttondown', true);  // still held from before
+  steam.release(1);
+  for (const button of [27, 28]) { steam.press(button); steam.release(button); }
+  assert.ok(steam.black());
+});
+
+test('without the option a button changes nothing', async () => {
+  const steam = fakeSteam();
+  await start(steam, { on: true });
+  steam.press(1); steam.release(1); steam.wake();
+  assert.ok(steam.black());
+});
+
+test('waking up turns the black off only when wanted', async () => {
+  const steam = fakeSteam();
+  const { blackout } = await start(steam, { on: true, exit_on_wake: true });
+  steam.wake();
+  assert.equal(steam.black(), undefined);
+  assert.equal(blackout.get().on, false);
+});
+
+test('the panel shows a sound problem and why the controls cannot stay active', async () => {
+  const steam = fakeSteam();
+  const { panel } = await start(steam, { on: true, exit_on_button: true, keep_controls: true, sound_error: 'It could not be muted.' });
+  assert.ok(findText(panel(), 'It could not be muted.'));
+  const keep = toggle(panel(), 'Keep controls active');
+  assert.equal(keep.props.disabled, true);
+  assert.match(toggle(panel()).props.description, /Any button turns it off\./);
 });

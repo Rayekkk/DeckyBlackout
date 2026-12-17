@@ -7,7 +7,7 @@ use dk::fs::{fault, read_json};
 use dk::json;
 
 use super::*;
-use crate::state::REPORT_LIFE;
+use crate::state::{OPTIONS, REPORT_LIFE};
 
 /// A settings folder of its own, removed at the end.
 struct Folder(PathBuf);
@@ -25,7 +25,8 @@ impl Folder {
         let ready = Ready::new();
         ready.set();
         let shared = Rc::new(RefCell::new(restore(&self.file(), boot.to_owned())));
-        plugin(shared, self.file(), boot.to_owned(), ready)
+        let audio = Rc::new(Audio::open(System, self.0.join("muted.json")));
+        plugin(shared, audio, self.file(), boot.to_owned(), ready)
     }
 }
 impl Drop for Folder {
@@ -51,7 +52,8 @@ fn a_fresh_plugin_is_off_and_fully_black_when_turned_on() {
     let folder = Folder::new("fresh");
     assert_eq!(
         state(&folder.start("a")),
-        json!({"on": false, "strength": 100, "keep_controls": false, "after_restart": false, "screen": "off"})
+        json!({"on": false, "strength": 100, "keep_controls": false, "after_restart": false, "exit_on_button": false,
+            "exit_on_wake": false, "mute_sound": false, "mute_microphone": false, "screen": "off", "sound_error": null})
     );
 }
 
@@ -60,18 +62,22 @@ fn every_setting_is_answered_and_saved() {
     let folder = Folder::new("saved");
     let plugin = folder.start("a");
     plugin.call("set_strength", vec![json!(60)]).unwrap();
-    plugin.call("set_keep_controls", vec![json!(true)]).unwrap();
-    plugin.call("set_after_restart", vec![json!(true)]).unwrap();
+    for name in OPTIONS {
+        plugin
+            .call("set_option", vec![json!(name), json!(true)])
+            .unwrap();
+    }
     let answer = plugin.call("set_on", vec![json!(true)]).unwrap();
-    assert_eq!(
-        answer,
-        json!({"ok": true, "state": {"on": true, "strength": 60, "keep_controls": true, "after_restart": true,
-            "screen": "unknown"}})
-    );
-    assert_eq!(
-        read_json(&folder.file(), json!({}), &Json::default()).unwrap(),
-        json!({"on": true, "strength": 60, "keep_controls": true, "after_restart": true, "boot": "a"})
-    );
+    let file = read_json(&folder.file(), json!({}), &Json::default()).unwrap();
+    for name in OPTIONS {
+        assert_eq!(answer["state"][name], true, "{name}");
+        assert_eq!(file[name], true, "{name}");
+    }
+    for kept in [&answer["state"], &file] {
+        assert_eq!((&kept["on"], &kept["strength"]), (&json!(true), &json!(60)));
+    }
+    assert_eq!(answer["state"]["screen"], "unknown");
+    assert_eq!(file["boot"], "a");
 }
 
 #[test]
@@ -80,12 +86,6 @@ fn bad_values_are_refused_with_the_state_as_it_is() {
     let plugin = folder.start("a");
     for (method, value, text) in [
         ("set_on", json!("yes"), "on must be true or false."),
-        ("set_keep_controls", json!(1), "keep must be true or false."),
-        (
-            "set_after_restart",
-            json!(null),
-            "keep must be true or false.",
-        ),
         (
             "set_strength",
             json!(19),
@@ -109,6 +109,52 @@ fn bad_values_are_refused_with_the_state_as_it_is() {
         assert_eq!(answer["error"], text);
         assert_eq!(answer["state"], before);
     }
+}
+
+#[test]
+fn an_unknown_option_is_refused() {
+    let folder = Folder::new("option");
+    let plugin = folder.start("a");
+    for (name, on, text) in [
+        (json!("on"), json!(true), "Unknown option."),
+        (json!(5), json!(true), "Unknown option."),
+        (json!("mute_sound"), json!(1), "on must be true or false."),
+    ] {
+        let answer = plugin.call("set_option", vec![name, on]).unwrap();
+        assert_eq!(answer["error"], text);
+        assert_eq!(answer["state"], state(&plugin));
+    }
+}
+
+#[test]
+fn sound_is_muted_only_while_a_black_is_reported() {
+    let mut s = State::new("a".to_owned());
+    let now = Instant::now();
+    s.set_option(&json!("mute_sound"), true).unwrap();
+    assert_eq!(s.wanted(now), Wanted::default());
+    s.on = true;
+    // nothing draws it: Desktop Mode, or Steam is still starting
+    assert_eq!(s.wanted(now), Wanted::default());
+    for (status, sound) in [
+        ("covered", true),
+        ("game", true),
+        ("failed", false),
+        ("off", false),
+    ] {
+        s.report(&json!(status)).unwrap();
+        assert_eq!(
+            s.wanted(now),
+            Wanted {
+                sound,
+                microphone: false
+            },
+            "{status}"
+        );
+    }
+    s.report(&json!("covered")).unwrap();
+    assert_eq!(s.wanted(Instant::now() + REPORT_LIFE), Wanted::default());
+    s.on = false;
+    assert_eq!(s.wanted(now), Wanted::default());
 }
 
 #[test]

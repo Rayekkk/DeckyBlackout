@@ -5,23 +5,85 @@
 //! (src/blackout.ts) draws the black, because only it reaches Steam's UI, and reports what is really on the screen.
 //! The two are kept apart: `on` is the wish, `screen` the effect.
 
+mod audio;
 mod state;
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use dk::fs::{Json, load_settings, sweep_temp, write_json};
 use dk::plugin::{Plugin, emit, info, warn};
 use dk::rpc::{Boundary, Methods, Ready, ok};
 use dk::{Error, Value};
 
+use tokio::sync::Notify;
+use tokio::time::{sleep, timeout};
+
+use audio::{Audio, Events, GUARD, Guard, Pactl, System, Wanted};
 use state::State;
 
 /// Changes at every start of the console, not when only Steam or Decky restarts.
 const BOOT_ID: &str = "/proc/sys/kernel/random/boot_id";
 
+/// How often a black that is no longer reported, or a failed mute, is looked at again.
+const CHECK: Duration = Duration::from_secs(5);
+/// One plugged cable is many events.
+const SETTLE: Duration = Duration::from_millis(150);
+/// The loader kills the plugin 5 s after it asks it to stop.
+const LAST: Duration = Duration::from_secs(4);
+
 type Shared = Rc<RefCell<State>>;
+
+/// Keeps the sound devices as the state wants them until the plugin ends.
+async fn follow<P: Pactl>(shared: Shared, audio: Rc<Audio<P>>, changed: Rc<Notify>) {
+    let mut events = None;
+    let mut guard = None;
+    let mut last = None;
+    let mut pending = true;
+    loop {
+        let wanted = shared.borrow().wanted(Instant::now());
+        // without a change there is nothing to ask PipeWire about
+        if pending || last != Some(wanted) || audio.error().is_some() {
+            // listens before it looks, so nothing falls in between
+            if audio.busy(wanted) && events.is_none() {
+                events = Events::start();
+            }
+            if audio.busy(wanted) && guard.is_none() {
+                guard = Guard::start();
+            }
+            audio.sync(wanted).await;
+            let error = audio.error();
+            if std::mem::replace(&mut shared.borrow_mut().sound_error, error) != error {
+                emit("changed", vec![]);
+            }
+            last = Some(wanted);
+        }
+        if !audio.busy(wanted) {
+            events = None;
+            guard = None;
+        }
+        let event = async {
+            match &mut events {
+                Some(events) => events.next().await,
+                None => std::future::pending().await,
+            }
+        };
+        pending = tokio::select! {
+            () = changed.notified() => false,
+            alive = event => {
+                if !alive {
+                    events = None;  // PipeWire restarts
+                    sleep(CHECK).await;
+                }
+                sleep(SETTLE).await;
+                true
+            }
+            () = sleep(CHECK) => events.is_none() && audio.busy(wanted),
+        };
+    }
+}
 
 /// Saves the state after `change`, then keeps it: a failed save changes nothing.
 fn apply(
@@ -63,7 +125,17 @@ fn restore(path: &Path, boot: String) -> State {
     State::load(&saved.value, boot)
 }
 
-fn plugin(shared: Shared, path: PathBuf, boot: String, ready: Ready) -> Plugin {
+fn plugin<P: Pactl + 'static>(
+    shared: Shared,
+    audio: Rc<Audio<P>>,
+    path: PathBuf,
+    boot: String,
+    ready: Ready,
+) -> Plugin {
+    let changed = Rc::new(Notify::new());
+    let (on_changed, option_changed, report_changed) =
+        (changed.clone(), changed.clone(), changed.clone());
+    let (last, ending) = (audio.clone(), shared.clone());
     let known = shared.clone();
     let rpc = Boundary::new(Some(ready.clone())).state(move || {
         let state = known.borrow().public();
@@ -72,8 +144,7 @@ fn plugin(shared: Shared, path: PathBuf, boot: String, ready: Ready) -> Plugin {
     let get = shared.clone();
     let (on, on_path) = (shared.clone(), path.clone());
     let (strength, strength_path) = (shared.clone(), path.clone());
-    let (controls, controls_path) = (shared.clone(), path.clone());
-    let (restart, restart_path) = (shared.clone(), path.clone());
+    let (option, option_path) = (shared.clone(), path.clone());
     let report = shared.clone();
     Plugin::new()
         .rpc(&rpc, "get_state", &[], &[], move |[]| {
@@ -90,33 +161,29 @@ fn plugin(shared: Shared, path: PathBuf, boot: String, ready: Ready) -> Plugin {
             if answer.is_ok() {
                 info!("black screen {}", if value == true { "on" } else { "off" });
             }
+            on_changed.notify_one();
             async move { answer }
         })
         .rpc(&rpc, "set_strength", &["percent"], &[], move |[value]| {
             let answer = apply(&strength, &strength_path, |s| s.set_strength(&value));
             async move { answer }
         })
-        .rpc(&rpc, "set_keep_controls", &["keep"], &[], move |[value]| {
-            let answer = flag(&value, "keep").and_then(|value| {
-                apply(&controls, &controls_path, |s| {
-                    s.keep_controls = value;
-                    Ok(())
-                })
-            });
-            async move { answer }
-        })
-        .rpc(&rpc, "set_after_restart", &["keep"], &[], move |[value]| {
-            let answer = flag(&value, "keep").and_then(|value| {
-                apply(&restart, &restart_path, |s| {
-                    s.after_restart = value;
-                    Ok(())
-                })
-            });
-            async move { answer }
-        })
+        .rpc(
+            &rpc,
+            "set_option",
+            &["name", "on"],
+            &[],
+            move |[name, value]| {
+                let answer = flag(&value, "on")
+                    .and_then(|value| apply(&option, &option_path, |s| s.set_option(&name, value)));
+                option_changed.notify_one();
+                async move { answer }
+            },
+        )
         // What the panel's side sees on the screen: kept in memory only, and no `changed` event.
         .rpc(&rpc, "report_screen", &["status"], &[], move |[value]| {
             let answer = report.borrow_mut().report(&value).map(|()| ok(None));
+            report_changed.notify_one();
             async move { answer }
         })
         .on_main(move || async move {
@@ -133,13 +200,29 @@ fn plugin(shared: Shared, path: PathBuf, boot: String, ready: Ready) -> Plugin {
             );
             *shared.borrow_mut() = state;
             ready.set();
+            follow(shared, audio, changed).await;
+        })
+        // The black goes with the plugin, so the sound comes back, whatever is saved.
+        .on_unload(move || async move {
+            // in memory only: else the next event would mute the devices again before the plugin ends
+            ending.borrow_mut().on = false;
+            if timeout(LAST, last.sync(Wanted::default())).await.is_err() {
+                warn!("the sound devices did not answer; they are unmuted at the next start");
+            }
         })
 }
 
 fn main() {
+    let muted = dk::plugin::runtime_dir()
+        .unwrap_or_default()
+        .join("muted.json");
+    if std::env::args().nth(1).as_deref() == Some(GUARD) {
+        return Guard::serve(muted);
+    }
     let boot = std::fs::read_to_string(BOOT_ID).unwrap_or_default();
     plugin(
         Rc::new(RefCell::new(State::new(String::new()))),
+        Rc::new(Audio::open(System, muted)),
         dk::plugin::settings_dir()
             .unwrap_or_default()
             .join("settings.json"),

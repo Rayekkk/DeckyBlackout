@@ -4,7 +4,7 @@ import { definePlugin } from "@decky/api";
 import { PanelSection, PanelSectionRow, SliderField, ToggleField, staticClasses } from "@decky/ui";
 import { colors, Icon, infoRow, statusPlaceholder } from "@rayek/deckykit/frontend/ui";
 import { FC, ReactNode, useEffect, useState } from "react";
-import { Blackout, NAME, reason, SILENT, View } from "./blackout";
+import { Blackout, NAME, Option, reason, SILENT, View } from "./blackout";
 
 const MIN_STRENGTH = 20, MAX_STRENGTH = 100, STRENGTH_STEP = 5;
 
@@ -12,7 +12,7 @@ const summary = ({ on, status, state }: View) => {
   if (!on || status !== "covered") return "Covers everything, also a running game. The console keeps working.";
   const strength = state?.strength ?? MAX_STRENGTH;
   return `${strength === MAX_STRENGTH ? "The screen is black." : `The picture is ${strength}% darker.`} `
-    + "Open this menu to turn it off.";
+    + (state?.exit_on_button ? "Any button turns it off." : "Open this menu to turn it off.");
 };
 
 /** Why the screen is not black although it should be; null when there is nothing to warn about. */
@@ -40,6 +40,10 @@ const Content: FC<{ blackout: Blackout }> = ({ blackout }) => {
   // A read that failed behind a waiting write leaves no error, only the silence.
   const error = view.error || (view.slow && SILENT);
   const warning = problem(view);
+  const option = (name: Option, label: string, text: string, disabled = false) => <PanelSectionRow>
+    <ToggleField label={label} description={described(text, refused[name])} checked={!!state?.[name] && !disabled} disabled={disabled}
+      onChange={on => blackout.setOption(name, on)} />
+  </PanelSectionRow>;
   return <>
     <PanelSection title="Screen">
       <PanelSectionRow>
@@ -53,18 +57,23 @@ const Content: FC<{ blackout: Blackout }> = ({ blackout }) => {
           onChange={percent => blackout.setStrength(percent)} />
       </PanelSectionRow>}
     </PanelSection>
-    {state ? <PanelSection title="Behavior">
-      <PanelSectionRow>
-        <ToggleField label="Keep controls active" checked={state.keep_controls}
-          description={described("Touch and buttons still reach the game or Steam under the black.", refused.keep_controls)}
-          onChange={keep => blackout.setKeepControls(keep)} />
-      </PanelSectionRow>
-      <PanelSectionRow>
-        <ToggleField label="Return after a console restart" checked={state.after_restart}
-          description={described("After a restart of Steam or Decky the black always returns.", refused.after_restart)}
-          onChange={keep => blackout.setAfterRestart(keep)} />
-      </PanelSectionRow>
-    </PanelSection> : statusPlaceholder({ title: "Behavior", label: "Settings unavailable", error: error ? reason(error) : null,
+    {state ? <>
+      <PanelSection title="Turn off">
+        {option("exit_on_button", "With any button", "Any button but Steam and Quick Access, which open their menus.")}
+        {option("exit_on_wake", "When the console wakes up", "After sleep the screen is back to normal.")}
+      </PanelSection>
+      <PanelSection title="Sound">
+        {option("mute_sound", "Mute sound", "While the black screen is on. Then it is back as it was.")}
+        {option("mute_microphone", "Mute microphone", "While the black screen is on. Then it is back as it was.")}
+        {state.sound_error && infoRow(<span style={{ color: colors.warning }}>Sound problem</span>, state.sound_error)}
+      </PanelSection>
+      <PanelSection title="Behavior">
+        {option("keep_controls", "Keep controls active", state.exit_on_button
+          ? "Not together with turning off with any button."
+          : "Touch and buttons still reach the game or Steam under the black.", state.exit_on_button)}
+        {option("after_restart", "Return after a console restart", "After a restart of Steam or Decky the black always returns.")}
+      </PanelSection>
+    </> : statusPlaceholder({ title: "Options", label: "Settings unavailable", error: error ? reason(error) : null,
       onRetry: () => void blackout.refresh() })}
   </>;
 };
