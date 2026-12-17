@@ -9,7 +9,7 @@ Everything that does not fit in the [README](../README.md). New here? Start with
 
 Everything is in one panel in the Quick Access Menu.
 
-<p align="center"><img src="screenshots/panel.png" alt="The panel with the black screen on, full strength, and the automatic black set to 1 minute" width="340"></p>
+<p align="center"><img src="screenshots/panel.png" alt="The top of the panel: the black screen, its strength, and the automatic black set to 10 minutes" width="340"> <img src="screenshots/options.png" alt="The rest of the panel: muting under the black, behavior and About" width="340"></p>
 
 ### Screen
 
@@ -81,7 +81,7 @@ On a Legion Go 2 with SteamOS 3.9.8, Decky 4.0.0 and Hollow Knight:
 - The black is 0, 0, 0 in every pixel of a screenshot of all layers, in Steam, over a game, and over a game started under it. Light from the panel itself was not measured.
 - It came back after Steam and Decky restarted. After a simulated console restart it did not.
 - With the backend stopped, the black still turned on and off.
-- 30 exits with injected button presses in a game: none reached the game, and the next press did.
+- 40 exits with injected button presses in a game: none reached the game, and the next press did.
 - Muting: changing the output to the headphone port and back, stopping the backend, restarting Decky and restarting Steam. The sound was back every time.
 - The automatic black: on after a minute without input in Steam, off with touch, a button, the left stick and the Quick Access button. In a game nothing happened in 140 seconds without input.
 - One real sleep without a game: the black was gone 0.1 s after waking up.

@@ -15,7 +15,8 @@
 
 <table align="center">
 <tr>
-<td align="center"><a href="docs/screenshots/panel.png"><img src="docs/screenshots/panel.png" alt="The panel with the black screen on, full strength, and the automatic black set to 1 minute" width="340"></a><br><a href="docs/GUIDE.md#using-decky-blackout">The panel</a></td>
+<td align="center" width="50%"><a href="docs/screenshots/panel.png"><img src="docs/screenshots/panel.png" alt="The top of the panel: the black screen, its strength, and the automatic black set to 10 minutes" width="340"></a><br><a href="docs/GUIDE.md#screen">Black screen</a></td>
+<td align="center" width="50%"><a href="docs/screenshots/options.png"><img src="docs/screenshots/options.png" alt="The rest of the panel: muting under the black, behavior and About" width="340"></a><br><a href="docs/GUIDE.md#sound">Sound and behavior</a></td>
 </tr>
 </table>
 
