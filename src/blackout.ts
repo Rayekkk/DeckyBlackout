@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Additional terms under GPL section 7: see ADDITIONAL-TERMS.md
+//
+// The black screen as the user wants it. A click acts at once and never waits for the backend, which only remembers
+// it: with a dead backend the screen still turns black and back. What the backend is told of the screen is what
+// SteamScreen sees, not what was asked for.
+import { addEventListener, callable, removeEventListener } from "@decky/api";
+import { Result, settle } from "@rayek/deckykit/frontend/result";
+import { notify } from "@rayek/deckykit/frontend/ui";
+import { createWriteQueue, QueueView } from "@rayek/deckykit/frontend/writeQueue";
+import { ScreenStatus, SteamScreen } from "./steamScreen";
+
+export const NAME = "Decky Blackout";
+export const SILENT = "The plugin's backend is not answering. Changes last until the next restart.";
+/** A call that Decky could not deliver comes back without a reason. */
+export const reason = (text?: string) => !text || text === "Unknown error" ? SILENT : text;
+
+export interface State {
+  on: boolean;
+  /** Percent of the picture taken away: 100 is black. */
+  strength: number;
+  keep_controls: boolean;
+  after_restart: boolean;
+  screen: ScreenStatus | "unknown";
+}
+export interface View extends QueueView<State> {
+  on: boolean;
+  status: ScreenStatus;
+  canCoverGames: boolean;
+}
+
+const getState = callable<[], Result<State>>("get_state");
+const setOn = callable<[on: boolean], Result<State>>("set_on");
+const setStrength = callable<[percent: number], Result<State>>("set_strength");
+const setKeepControls = callable<[keep: boolean], Result<State>>("set_keep_controls");
+const setAfterRestart = callable<[keep: boolean], Result<State>>("set_after_restart");
+const reportScreen = callable<[status: ScreenStatus], Result<never>>("report_screen");
+
+/** How often the black is checked while it is on: Steam may rebuild its window or put the game back on top. */
+const CHECK_MS = 1000;
+/** The backend forgets a report after 25 s. */
+const REPORT_MS = 10_000;
+const RETRY_MS = 5000;
+const SLIDER_MS = 300;
+
+export class Blackout {
+  private readonly queue = createWriteQueue<State>(getState,
+    { onError: result => notify(NAME, reason(result.error)) });
+  private readonly screen = new SteamScreen();
+  private readonly listeners = new Set<() => void>();
+  private on = false;
+  private clicks = 0;
+  /** The last click has not reached the backend yet, or could not be saved: until it is, the click counts. */
+  private waiting = false;
+  private unsaved = false;
+  private timer?: ReturnType<typeof setInterval>;
+  private retry?: ReturnType<typeof setTimeout>;
+  private reported?: { status: ScreenStatus; at: number };
+  private reporting = false;
+  private stopped = false;
+  private view: View = this.look();
+
+  start() {
+    this.queue.subscribe(this.follow);
+    addEventListener("changed", this.changed);
+    void this.load();
+  }
+
+  stop() {
+    this.stopped = true;
+    clearTimeout(this.retry);
+    clearInterval(this.timer);
+    removeEventListener("changed", this.changed);
+    this.queue.dispose();
+    this.listeners.clear();
+    this.screen.hide();
+  }
+
+  get = () => this.view;
+  subscribe(listener: () => void) {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  }
+
+  turn(on: boolean) {
+    const click = ++this.clicks;
+    this.on = on;
+    this.waiting = true;
+    this.unsaved = false;
+    this.draw();
+    void this.queue.write("on", () => setOn(on)).then(result => {
+      if (click !== this.clicks) return;  // a newer click decides
+      this.waiting = false;
+      this.unsaved = !result.ok;
+      this.follow();
+    });
+  }
+  setStrength(percent: number) {
+    void this.queue.write("strength", () => setStrength(percent), { patch: { strength: percent }, delayMs: SLIDER_MS });
+  }
+  setKeepControls(keep: boolean) {
+    void this.queue.write("keep_controls", () => setKeepControls(keep), { patch: { keep_controls: keep } });
+  }
+  setAfterRestart(keep: boolean) {
+    void this.queue.write("after_restart", () => setAfterRestart(keep), { patch: { after_restart: keep } });
+  }
+
+  /** The panel opened, or the backend's state changed: read it, and save again what could not be saved. */
+  async refresh() {
+    await this.queue.flush();
+    await this.queue.read();
+    if (this.unsaved && !this.queue.get().error && !this.stopped) this.turn(this.on);
+  }
+
+  private changed = () => { void this.refresh(); };
+
+  /** The first read, until there is an answer: the black must come back after Steam or Decky restarts. */
+  private async load() {
+    await this.refresh();
+    if (!this.stopped && !this.queue.get().state) this.retry = setTimeout(() => void this.load(), RETRY_MS);
+  }
+
+  private follow = () => {
+    const { state } = this.queue.get();
+    if (state && !this.waiting && !this.unsaved) this.on = state.on;
+    this.draw();
+  };
+
+  private draw = () => {
+    if (this.stopped) return;
+    const { state } = this.queue.get();
+    if (this.on) {
+      this.screen.show(state?.strength ?? 100, state?.keep_controls ?? false);
+      this.timer ??= setInterval(this.draw, CHECK_MS);
+    } else {
+      this.screen.hide();
+      clearInterval(this.timer);
+      this.timer = undefined;
+    }
+    void this.report();
+    this.publish();
+  };
+
+  /** One report at a time; the newest status is sent once the running one has answered. */
+  private async report() {
+    const status = this.screen.status();
+    const known = this.reported;
+    if (this.reporting || this.stopped || !this.queue.get().state) return;
+    if (known?.status === status && (status === "off" || Date.now() - known.at < REPORT_MS)) return;
+    this.reporting = true;
+    const result = await settle(reportScreen(status));
+    this.reporting = false;
+    // A failed report waits for the next check, not for a tight loop.
+    this.reported = { status, at: Date.now() };
+    if (result.ok && this.screen.status() !== status) void this.report();
+  }
+
+  private look(): View {
+    return { ...this.queue.get(), on: this.on, status: this.screen.status(), canCoverGames: this.screen.canCoverGames() };
+  }
+
+  private publish() {
+    const next = this.look();
+    const same = (Object.keys(next) as (keyof View)[]).every(key => Object.is(next[key], this.view[key]));
+    if (same) return;  // the check every second must not re-render the panel
+    this.view = next;
+    for (const listener of [...this.listeners]) listener();
+  }
+}

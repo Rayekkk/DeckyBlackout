@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Additional terms under GPL section 7: see ADDITIONAL-TERMS.md
+//
+// Everything that depends on Steam's own UI, in one place: the black element in Steam's main window and the request
+// that makes gamescope show that window over a running game. Steam asks for the same thing for its notifications and
+// menus (CompositionStateStore). None of this is Decky's API, so nothing here runs on import and nothing throws:
+// when a Steam update takes a part away, status() says what is no longer covered.
+import { findSP } from "@decky/ui";
+import { runningApp } from "@rayek/deckykit/frontend/steamInternals";
+
+/** off; covered: the black is on the screen; game: drawn, but Steam's window is not over the game; failed: not drawn. */
+export type ScreenStatus = "off" | "covered" | "game" | "failed";
+
+/** Steam's levels: 0 hides its window behind the game, 1 shows it and leaves touch and buttons to the game, 2 takes them. */
+const SHOW = 1, SHOW_AND_TAKE_INPUT = 2;
+
+interface CompositionStore {
+  AddMinimumCompositionStateRequest(level: number, token: string): void;
+  ChangeMinimumCompositionStateRequest(from: number, to: number, token: string): void;
+  RemoveMinimumCompositionStateRequest(level: number, token: string): void;
+  GetCompositionState(): number | null;
+}
+interface MainWindow { BrowserWindow?: Window; CompositionStateStore?: Partial<CompositionStore> }
+
+const ID = "decky-blackout";
+/** The controller buttons as Steam hands them to the focused element of its window. */
+const BUTTON_EVENTS = ["vgp_onbuttondown", "vgp_onbuttonup"];
+/** Steam's button codes (GamepadButton in @decky/ui): 1 to 26 are ordinary, 27 is Steam, 28 is Quick Access. */
+const LAST_ORDINARY_BUTTON = 26;
+
+let said = "";
+/** Says each problem once, not at every check. */
+const attempt = <T,>(what: () => T): T | undefined => {
+  try {
+    return what();
+  } catch (e) {
+    if (said !== String(e)) console.warn("[DeckyBlackout] Steam", said = String(e));
+    return undefined;
+  }
+};
+
+const mainWindow = () => attempt(() => (window as {
+  SteamUIStore?: { WindowStore?: { GamepadUIMainWindowInstance?: MainWindow } };
+}).SteamUIStore?.WindowStore?.GamepadUIMainWindowInstance);
+
+const compositionStore = (): CompositionStore | undefined => {
+  const store = mainWindow()?.CompositionStateStore;
+  const complete = store && (["Add", "Change", "Remove"] as const)
+    .every(verb => typeof store[`${verb}MinimumCompositionStateRequest`] === "function")
+    && typeof store.GetCompositionState === "function";
+  return complete ? store as CompositionStore : undefined;
+};
+
+export class SteamScreen {
+  private element?: HTMLElement;
+  private view?: Window;
+  private held?: { store: CompositionStore; level: number };
+  private keepControls = false;
+
+  /** Draws the black, or corrects what is there; called again every second, so a rebuilt window gets it back. */
+  show(strength: number, keepControls: boolean) {
+    this.keepControls = keepControls;
+    attempt(() => this.draw(strength));
+    attempt(() => this.hold(keepControls ? SHOW : SHOW_AND_TAKE_INPUT));
+  }
+
+  hide() {
+    attempt(() => this.erase());
+    attempt(() => this.release());
+  }
+
+  status(): ScreenStatus {
+    if (!this.element) return "off";
+    if (!this.element.isConnected) return "failed";
+    const level = attempt(() => compositionStore()?.GetCompositionState());
+    // Without Steam's answer only its own screens are sure to be covered.
+    const visible = typeof level === "number" ? level > 0 : !runningApp();
+    return visible ? "covered" : "game";
+  }
+
+  /** This Steam can show its window over a game. */
+  canCoverGames() {
+    return !!compositionStore();
+  }
+
+  private draw(strength: number) {
+    const view = mainWindow()?.BrowserWindow ?? attempt(() => findSP());
+    if (view !== this.view || !this.element?.isConnected) {
+      this.erase();
+      // Marks the black as wanted even without a window: status() then says failed, not off.
+      this.element = (view?.document ?? document).createElement("div");
+      if (!view?.document?.body) return;
+      this.view = view;
+      view.document.getElementById(ID)?.remove();  // left by a plugin that could not clean up
+      this.element.id = ID;
+      view.document.body.appendChild(this.element);
+      for (const name of BUTTON_EVENTS) view.addEventListener(name, this.swallow, true);
+    }
+    Object.assign(this.element!.style, {
+      position: "fixed", inset: "0", zIndex: "2147483000", background: "#000",
+      opacity: String(strength / 100), pointerEvents: this.keepControls ? "none" : "auto",
+    });
+  }
+
+  private erase() {
+    const { view, element } = this;
+    this.view = this.element = undefined;
+    for (const name of BUTTON_EVENTS) attempt(() => view?.removeEventListener(name, this.swallow, true));
+    element?.remove();
+  }
+
+  /** A button must not press something in Steam that nobody can see. The Steam and Quick Access buttons come the same way
+   *  and must pass: they open the menu that turns the black off. So does any code not known to be an ordinary button. */
+  private swallow = (event: Event) => {
+    const button = (event as CustomEvent<{ button?: number } | undefined>).detail?.button;
+    if (this.keepControls || !button || button > LAST_ORDINARY_BUTTON) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+
+  /** Steam counts the requests of each level: every added one is removed once, at the level it has. */
+  private hold(level: number) {
+    const store = compositionStore();
+    const held = this.held;
+    if (held && held.store === store) {
+      if (held.level === level) return;
+      this.held = { store, level };
+      store.ChangeMinimumCompositionStateRequest(held.level, level, ID);
+      return;
+    }
+    this.release();
+    if (!store) return;
+    this.held = { store, level };
+    store.AddMinimumCompositionStateRequest(level, ID);
+  }
+
+  private release() {
+    const held = this.held;
+    this.held = undefined;
+    held?.store.RemoveMinimumCompositionStateRequest(held.level, ID);
+  }
+}
