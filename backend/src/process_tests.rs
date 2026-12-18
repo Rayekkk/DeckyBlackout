@@ -14,7 +14,7 @@ use super::*;
 const PACTL: &str = r#"#!/bin/sh
 cd "$(dirname "$0")" || exit 1
 case "$*" in
-  "-f json info") echo '{"default_sink_name": "card", "default_source_name": "mic"}' ;;
+  "-f json info") echo "$HOME $LC_ALL" > env; echo '{"default_sink_name": "card", "default_source_name": "mic"}' ;;
   "-f json list sinks") echo "[{\"name\": \"card\", \"mute\": $(cat sink), \"active_port\": null}]" ;;
   "-f json list sources") echo "[{\"name\": \"mic\", \"mute\": $(cat source), \"active_port\": null}]" ;;
   set-*) [ ! -e refuse ] || exit 1 ;;
@@ -70,6 +70,8 @@ impl Console {
             .env("DECKY_PLUGIN_SETTINGS_DIR", self.0.join("settings"))
             .env("DECKY_PLUGIN_RUNTIME_DIR", self.0.join("data"))
             .env("DECKY_USER_HOME", &self.0)
+            .env("HOME", self.0.join("not-the-users-home"))
+            .env("LC_ALL", "inherited")
             .env("DRL_PLUGIN_SOCKET", self.0.join("socket"))
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
@@ -158,6 +160,17 @@ fn removing_the_plugin_gives_the_sound_back_and_keeps_it() {
     backend.call("report_screen", json!(["covered"]));
     std::thread::sleep(Duration::from_millis(500));
     assert!(!console.muted());
+}
+
+#[test]
+fn pactl_runs_in_the_users_session_with_a_plain_locale() {
+    let console = Console::new("env");
+    let _backend = black(&console);
+    let env = std::fs::read_to_string(console.0.join("bin/env")).unwrap();
+    let (home, locale) = env.trim().split_once(' ').unwrap();
+    // the session's HOME is the user's own, not the one this process inherited; without it pactl misses PipeWire
+    assert_ne!(Path::new(home), console.0.join("not-the-users-home"));
+    assert_eq!(locale, "C.UTF-8");
 }
 
 #[test]
