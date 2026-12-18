@@ -237,6 +237,16 @@ fn an_old_report_is_no_proof_of_a_black_screen() {
 }
 
 #[test]
+fn an_old_off_report_does_not_say_off_while_the_black_is_on() {
+    let mut s = State::new("a".to_owned());
+    s.on = true;
+    s.report(&json!("off")).unwrap();
+    let at = |later| s.public_at(Instant::now() + later)["screen"].clone();
+    assert_eq!(at(REPORT_LIFE / 2), "off");
+    assert_eq!(at(REPORT_LIFE), "unknown");
+}
+
+#[test]
 fn a_saved_strength_out_of_range_becomes_full_black() {
     for (value, kept) in [
         (20, 20),
