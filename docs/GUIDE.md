@@ -74,7 +74,7 @@ The last row of the panel: the version, the license, Rayek's store and [updates]
 
 The plugin asks GitHub for a newer release when it starts and then once a day. You can turn the automatic check off in **About**. This is the only thing it uses the network for.
 
-When there is a newer release, a row at the top of the panel opens **About**. **Update to &lt;version&gt;** saves its ZIP to your Downloads folder, checks it against the size and SHA-256 GitHub states, and opens Decky's install window. Confirm it to update. Your settings stay.
+When there is a newer release, a row at the top of the panel opens **About**. **Update to &lt;version&gt;** saves its ZIP to your Downloads folder, checks it against the size and SHA-256 GitHub states, and opens Decky's install window. It also turns the black off, because that window opens under it, like every window of Steam and Decky. Confirm it to update. Your settings stay.
 
 ## What was tested
 

@@ -117,7 +117,14 @@ export default definePlugin(() => {
   const blackout = new Blackout();
   blackout.start();
   // belongs to the plugin, not the panel: closing the menu keeps a check or a download going
-  const updates = new UpdateController({ check: checkUpdates, download: downloadUpdate }, "deckyblackout");
+  const updates = new UpdateController({
+    check: checkUpdates,
+    download: version => {
+      // Decky's install window opens in Steam's main window, so the black would hide it
+      if (blackout.get().on) blackout.turn(false);
+      return downloadUpdate(version);
+    },
+  }, "deckyblackout");
   updates.watch();
   return {
     name: NAME,

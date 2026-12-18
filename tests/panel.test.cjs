@@ -485,12 +485,20 @@ test('a newer release is offered on the main page, and About asks for exactly th
     size: 2e6, url: 'https://github.com/x.zip', sha256: 'a'.repeat(64), plugin: 'Decky Blackout' });
   await settle();
   assert.ok(findText(panel(), '1.0.0'));
+  const saves = () => h.calls.filter(c => c.name === 'set_on').map(c => c.args);
+  toggle(panel()).props.onChange(true);
+  await settle();
+  h.respond('set_on', ok({ on: true }));
+  await settle();
+  assert.ok(steam.black());
   const link = all(panel()).filter(e => e.props?.onClick || e.props?.onActivate).find(e => findText(e, 'Version 0.1.0 · updates'));
   (link.props.onClick ?? link.props.onActivate)();
   const button = all(panel()).filter(e => e.props?.onClick).find(e => findText(e, 'Update to 1.0.0'));
   button.props.onClick();
   await settle();
   assert.deepEqual(h.calls.filter(c => c.name === 'updates_download').map(c => c.args), [['1.0.0']]);
+  assert.equal(steam.black(), undefined);  // it would hide Decky's install window
+  assert.deepEqual(saves(), [[true, false], [false, false]]);
 });
 
 test('a clock set back keeps the black reported and the automatic black on time', async () => {
