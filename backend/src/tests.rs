@@ -4,6 +4,7 @@
 use std::time::Instant;
 
 use dk::fs::{fault, read_json};
+use proptest::prelude::*;
 
 use super::*;
 use crate::state::{OPTIONS, REPORT_LIFE};
@@ -215,6 +216,44 @@ fn a_damaged_settings_file_still_starts() {
             (&json!(false), &json!(100)),
             "{text:?}"
         );
+    }
+}
+
+proptest! {
+    // every case writes to the disk; no regression files in the repository
+    #![proptest_config(ProptestConfig { cases: 32, failure_persistence: None, ..ProptestConfig::default() })]
+
+    #[test]
+    fn any_bytes_in_the_settings_file_still_start(bytes in proptest::collection::vec(any::<u8>(), 0..96), cut in 0..400usize) {
+        let folder = Folder::new("bytes");
+        std::fs::create_dir_all(&folder.0).unwrap();
+        let whole = saved(true, true, "a").to_string().into_bytes();
+        for file in [&bytes[..], &whole[..cut.min(whole.len())]] {
+            std::fs::write(folder.file(), file).unwrap();
+            let state = restore(&folder.file(), "a".to_owned());
+            prop_assert!((20..=100).contains(&state.strength));
+        }
+    }
+
+    #[test]
+    fn one_bad_setting_costs_no_other_and_the_rest_is_read_as_written(
+        strength in 20..=100i64, minutes in 1..=60i64, on: bool, options: [bool; OPTIONS.len()],
+        boot in "\\PC{1,8}", bad in 0..OPTIONS.len() + 3,
+        junk in proptest::sample::select(vec![json!(null), json!("x"), json!([]), json!({}), json!(i64::MAX)]),
+    ) {
+        let folder = Folder::new("one-bad");
+        std::fs::create_dir_all(&folder.0).unwrap();
+        let mut file = json!({"on": on, "strength": strength, "auto_minutes": minutes, "boot": boot});
+        for (name, on) in OPTIONS.iter().zip(options) {
+            file[*name] = json!(on);
+        }
+        std::fs::write(folder.file(), file.to_string()).unwrap();
+        prop_assert_eq!(restore(&folder.file(), boot.clone()).saved(), file.clone());
+        let names = [&["on", "strength", "auto_minutes"][..], &OPTIONS[..]].concat();
+        file[names[bad]] = junk;
+        std::fs::write(folder.file(), file.to_string()).unwrap();
+        file[names[bad]] = State::defaults()[names[bad]].clone();
+        prop_assert_eq!(restore(&folder.file(), boot).saved(), file);
     }
 }
 
