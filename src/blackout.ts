@@ -13,9 +13,11 @@ import { closeMenus, SteamActivity } from "./steamActivity";
 import { Input, lockScreenShown, ScreenStatus, SteamScreen } from "./steamScreen";
 
 export const NAME = "Decky Blackout";
-export const SILENT = "The plugin's backend is not answering. Changes last until the next restart.";
+export const SILENT = "The plugin's backend is not answering. Restart Decky.";
+/** The same under the black's own switch, the only one that works without the backend. */
+export const SILENT_BLACK = "The plugin's backend is not answering. Changes last until the next restart.";
 /** A call that Decky could not deliver comes back without a reason. */
-export const reason = (text?: string) => !text || text === "Unknown error" ? SILENT : text;
+export const reason = (text?: string, silent = SILENT) => !text || text === "Unknown error" ? silent : text;
 
 /** The switches the backend keeps (OPTIONS in backend/src/state.rs). */
 export type Option = "keep_controls" | "after_restart" | "exit_on_button" | "exit_on_wake" | "mute_sound" | "mute_microphone"

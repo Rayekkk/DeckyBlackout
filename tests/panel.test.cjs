@@ -144,7 +144,16 @@ test('a dead backend is named in the panel and the toast', async () => {
   await settle();
   assert.ok(steam.black());
   assert.match(h.toasts[0].body, /backend/);
-  assert.ok(findText(panel(), 'backend'));
+  assert.ok(findText(toggle(panel()), 'Changes last until the next restart.'));
+  // an option goes back, so nothing of it lasts
+  toggle(panel(), 'Mute sound').props.onChange(true);
+  await settle();
+  h.fail('set_option', {});
+  await settle();
+  assert.equal(toggle(panel(), 'Mute sound').props.checked, false);
+  assert.ok(findText(toggle(panel(), 'Mute sound'), 'Restart Decky.'));
+  assert.equal(findText(toggle(panel(), 'Mute sound'), 'Changes last'), undefined);
+  assert.ok(h.toasts.every(t => !/Changes last/.test(t.body)));
 });
 
 test('the black returns after a restart, also when the backend answers late', async () => {

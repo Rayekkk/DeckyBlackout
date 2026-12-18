@@ -66,7 +66,7 @@ The last row of the panel: the version, the license, Rayek's store and [updates]
 | **Keep controls active** is greyed out | Turn off **With any button** first |
 | "Sound problem" | PipeWire did not answer. The plugin tries again every few seconds |
 | "The change could not be saved: …" | The change works until the next restart. Make free space and try again |
-| "The plugin's backend is not answering. Changes last until the next restart." or "Settings unavailable" | Restart Decky. **Black screen** works meanwhile |
+| "The plugin's backend is not answering." or "Settings unavailable" | Restart Decky. **Black screen** works meanwhile, the other options do not |
 
 **Reporting a problem:** [open an issue](https://github.com/Rayekkk/DeckyBlackout/issues) with your device, SteamOS version, plugin version and the newest file from `~/homebrew/logs/DeckyBlackout/`.
 

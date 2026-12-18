@@ -5,7 +5,7 @@ import { PanelSection, PanelSectionRow, SliderField, ToggleField, staticClasses,
 import { AboutPage, UpdateBanner, UpdateCheck, UpdateController, UpdateDownload } from "@rayek/deckykit/frontend/about";
 import { colors, Icon, infoRow, PageHeader, PageShell, SectionLink, statusPlaceholder } from "@rayek/deckykit/frontend/ui";
 import { FC, ReactNode, useEffect, useState } from "react";
-import { Blackout, NAME, Option, reason, SILENT, View } from "./blackout";
+import { Blackout, NAME, Option, reason, SILENT, SILENT_BLACK, View } from "./blackout";
 
 const MIN_STRENGTH = 20, MAX_STRENGTH = 100, STRENGTH_STEP = 5;
 
@@ -31,8 +31,8 @@ const problem = ({ status, canCoverGames }: View): [string, string] | null => {
 };
 
 /** A control's text, with the reason under it when its last change was refused. */
-const described = (text: string, refused?: string): ReactNode =>
-  refused ? <>{text}<div role="alert" style={{ color: colors.error }}>{reason(refused)}</div></> : text;
+const described = (text: string, refused?: string, silent = SILENT): ReactNode =>
+  refused ? <>{text}<div role="alert" style={{ color: colors.error }}>{reason(refused, silent)}</div></> : text;
 
 const Content: FC<{ blackout: Blackout; updates: UpdateController }> = ({ blackout, updates }) => {
   const [view, setView] = useState(blackout.get());
@@ -67,7 +67,7 @@ const Content: FC<{ blackout: Blackout; updates: UpdateController }> = ({ blacko
     {state && <UpdateBanner controller={updates} onOpen={() => setAbout(true)} />}
     <PanelSection title="Screen">
       <PanelSectionRow>
-        <ToggleField label="Black screen" description={described(summary(view), refused.on)} checked={view.on}
+        <ToggleField label="Black screen" description={described(summary(view), refused.on, SILENT_BLACK)} checked={view.on}
           onChange={on => blackout.turn(on)} />
       </PanelSectionRow>
       {warning && infoRow(<span style={{ color: colors.warning }}>{warning[0]}</span>, warning[1])}
