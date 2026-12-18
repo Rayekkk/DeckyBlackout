@@ -66,7 +66,7 @@ The last row of the panel: the version, the license, Rayek's store and [updates]
 | **Keep controls active** is greyed out | Turn off **With any button** first |
 | "Sound problem" · "The list of muted devices could not be saved. …" | Make free space on the disk. The sound that was muted is back on, and nothing new is muted until the list is saved |
 | "Sound problem" with another text | PipeWire did not answer. The plugin tries again every few seconds |
-| "The change could not be saved: …" | The change works until the next restart. Make free space and try again |
+| "The change could not be saved: …" | Make free space and try again. **Black screen** works until the next restart, the other options go back |
 | "The plugin's backend is not answering." or "Settings unavailable" | Restart Decky. **Black screen** works meanwhile, the other options do not |
 
 **Reporting a problem:** [open an issue](https://github.com/Rayekkk/DeckyBlackout/issues) with your device, SteamOS version, plugin version and the newest file from `~/homebrew/logs/DeckyBlackout/`.
@@ -89,7 +89,7 @@ On a Legion Go 2 with SteamOS 3.9.8, Decky 4.0.0 and Hollow Knight:
 - The automatic black: on after a minute without input in Steam, off with touch, a button, the left stick and the Quick Access button. In a game nothing happened in 140 seconds without input.
 - One real sleep without a game: the black was gone 0.1 s after waking up.
 
-Not checked: other handhelds and ARM devices, a game with an HDR picture, other games, real headphones, HDMI and Bluetooth sound, PipeWire restarting while the sound is muted, a mouse and keyboard, the built-in sticks (a virtual controller was used), Remote Play, sleep with a game running or with the sound muted, a real console restart, switching between Desktop and Gaming Mode, and the update from a real release.
+Not checked: other handhelds and ARM devices, a game with an HDR picture, other games, real headphones, HDMI and Bluetooth sound, PipeWire restarting while the sound is muted, a mouse and keyboard, the built-in sticks (a virtual controller was used), Remote Play, sleep with a game running or with the sound muted, a real console restart, the PIN screen after real sleep, switching between Desktop and Gaming Mode, and the update from a real release.
 
 ## How it works
 
