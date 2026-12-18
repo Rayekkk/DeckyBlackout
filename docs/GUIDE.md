@@ -64,7 +64,8 @@ The last row of the panel: the version, the license, Rayek's store and [updates]
 | "Does not turn on by itself" | This version of Steam does not report when the console is used. Turn the black on yourself |
 | The screen turned black during a video | Raise **After**, or turn off **Turn on when not used** |
 | **Keep controls active** is greyed out | Turn off **With any button** first |
-| "Sound problem" | PipeWire did not answer. The plugin tries again every few seconds |
+| "Sound problem" · "The list of muted devices could not be saved. …" | Make free space on the disk. The sound that was muted is back on, and nothing new is muted until the list is saved |
+| "Sound problem" with another text | PipeWire did not answer. The plugin tries again every few seconds |
 | "The change could not be saved: …" | The change works until the next restart. Make free space and try again |
 | "The plugin's backend is not answering." or "Settings unavailable" | Restart Decky. **Black screen** works meanwhile, the other options do not |
 

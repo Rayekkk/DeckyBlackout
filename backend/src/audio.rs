@@ -26,6 +26,11 @@ const TIMEOUT: Duration = Duration::from_secs(2);
 /// PipeWire's placeholder when there is no sound device.
 const NO_DEVICE: &str = "auto_null";
 
+const NOT_MUTED: &str = "The sound or the microphone could not be muted.";
+const NOT_BACK: &str = "The sound or the microphone could not be turned back on.";
+/// The devices themselves are as they should be, or were left unmuted because of this.
+const NOT_SAVED: &str = "The list of muted devices could not be saved. Until it is, nothing new is muted. Make free space on the disk.";
+
 /// What runs `pactl` with these arguments and gives its output; a fake one in the tests.
 pub trait Pactl {
     async fn call(&self, args: &[&str]) -> Result<String, Error>;
@@ -169,18 +174,17 @@ impl<P: Pactl> Audio<P> {
             return *self.error.borrow_mut() = None;
         }
         let result = self.bring(wanted).await;
-        let error = result.err().map(|e| {
+        let error = result.err().map(|(text, e)| {
             warn!("sound devices: {}", e.shown());
-            match wanted.any() {
-                true => "The sound or the microphone could not be muted.",
-                false => "The sound or the microphone could not be turned back on.",
-            }
+            text
         });
         *self.error.borrow_mut() = error;
     }
 
-    async fn bring(&self, wanted: Wanted) -> Result<(), Error> {
-        let found = self.devices().await?;
+    /// The error is the panel's text and the log's reason.
+    async fn bring(&self, wanted: Wanted) -> Result<(), (&'static str, Error)> {
+        let text = if wanted.any() { NOT_MUTED } else { NOT_BACK };
+        let found = self.devices().await.map_err(|e| (text, e))?;
         let mut failed = Ok(());
         // what is to be given back comes first: a failure to mute must not keep it
         let entries = self.entries.borrow().clone();
@@ -196,15 +200,18 @@ impl<P: Pactl> Audio<P> {
                 if now.muted
                     && let Err(e) = self.mute(&entry.device, false).await
                 {
-                    failed = Err(e);
+                    failed = Err((NOT_BACK, e));
                     continue;
                 }
                 self.unsaved.set(true);
             }
             self.forget(&entry.device);
         }
-        if self.unsaved.get() {
-            self.save()?;
+        if self.unsaved.get()
+            && let Err(e) = self.save()
+        {
+            // a device that is still silent matters more
+            return failed.and(Err((NOT_SAVED, e)));
         }
         for now in found
             .iter()
@@ -219,7 +226,7 @@ impl<P: Pactl> Audio<P> {
                 }
                 Some(Owner::Ours) => {
                     self.set_owner(&now.device, Owner::User);
-                    self.save()?;
+                    self.save().map_err(|e| (NOT_SAVED, e))?;
                     continue;
                 }
                 None if now.muted => {
@@ -231,10 +238,10 @@ impl<P: Pactl> Audio<P> {
             self.set_owner(&now.device, Owner::Trying);
             if let Err(e) = self.save() {
                 self.forget(&now.device);
-                failed = Err(e);
+                failed = Err((NOT_SAVED, e));
             } else if let Err(e) = self.mute(&now.device, true).await {
                 // a late answer may have muted it after all, so it stays in the file
-                failed = Err(e);
+                failed = Err((NOT_MUTED, e));
             } else {
                 self.set_owner(&now.device, Owner::Ours);
             }

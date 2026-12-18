@@ -269,7 +269,7 @@ fn a_device_that_cannot_be_written_down_is_not_muted() {
     wait(audio.sync(ON));
     fault::clear();
     assert_eq!(world.borrow().changes, 0);
-    assert!(audio.error().is_some());
+    assert_eq!(audio.error(), Some(NOT_SAVED));
     wait(audio.sync(ON));
     assert!(*world.borrow_mut().muted("card", "speaker"));
     assert_eq!(audio.error(), None);
@@ -304,7 +304,7 @@ fn an_error_for_the_log_does_not_name_the_device() {
     let (folder, world) = (Folder::new("log"), World::console());
     let audio = folder.open(&world);
     world.borrow_mut().refuse = true;
-    let error = wait(audio.bring(ON)).unwrap_err().shown();
+    let error = wait(audio.bring(ON)).unwrap_err().1.shown();
     assert_eq!(error, "set-source-mute: CalledProcessError");
 }
 
@@ -395,10 +395,24 @@ fn a_full_disk_does_not_keep_the_sound_muted() {
     assert!(!*world.borrow_mut().muted("card", "speaker"));
     assert!(!*world.borrow_mut().muted("mic", "internal"));
     // the file still names them: it is written again, else the next start would unmute what the user muted
-    assert!(audio.error().is_some() && audio.busy(OFF));
+    assert_eq!(audio.error(), Some(NOT_SAVED));
+    assert!(audio.busy(OFF));
     wait(audio.sync(OFF));
     assert!(!audio.busy(OFF));
     assert!(!folder.open(&world).busy(OFF));
+}
+
+#[test]
+fn on_a_full_disk_a_device_still_silent_is_what_the_panel_says() {
+    let (folder, world) = (Folder::new("full-silent"), World::console());
+    let audio = folder.open(&world);
+    wait(audio.sync(ON));
+    audio.unsaved.set(true);
+    world.borrow_mut().refuse = true;
+    fault::fail_after_bytes(0, fault::ENOSPC);
+    wait(audio.sync(OFF));
+    fault::clear();
+    assert_eq!(audio.error(), Some(NOT_BACK));
 }
 
 /// Runs the plugin's loop beside `script`, on a clock that jumps to the next timer.
