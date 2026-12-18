@@ -33,6 +33,10 @@ struct World {
     refuse: bool,
     /// What `pactl` prints instead of its lists.
     prints: Option<String>,
+    /// What `pactl info` prints instead of the default devices.
+    info: Option<String>,
+    /// Entries that are no devices, put into the lists at these places.
+    junk: Vec<(usize, Value)>,
     changes: usize,
 }
 type Shared = Rc<RefCell<World>>;
@@ -69,6 +73,7 @@ impl Pactl for Shared {
     async fn call(&self, args: &[&str]) -> Result<String, Error> {
         let mut world = self.borrow_mut();
         Ok(match args {
+            ["-f", "json", "info"] if world.info.is_some() => world.info.clone().unwrap(),
             ["-f", "json", "info"] => {
                 json!({"default_sink_name": world.sink, "default_source_name": world.source})
                     .to_string()
@@ -86,6 +91,9 @@ impl Pactl for Shared {
                         };
                         list.push(json!({"name": name, "mute": muted, "active_port": port}));
                     }
+                }
+                for (at, junk) in &world.junk {
+                    list.insert((*at).min(list.len()), junk.clone());
                 }
                 Value::from(list).to_string()
             }
@@ -442,4 +450,138 @@ fn a_refused_mute_is_shown_and_tried_again_without_a_click() {
         assert!(*world.borrow_mut().muted("card", "speaker"));
         assert_eq!(state.borrow().sound_error, None);
     });
+}
+
+/// Whatever the outside world prints, in the forms it may print it (BUGHUNT B3, B7, B8; TESTING section 2).
+mod outside {
+    use proptest::prelude::*;
+
+    use super::*;
+
+    fn config() -> ProptestConfig {
+        // every case writes to the disk; no regression files in the repository
+        ProptestConfig {
+            cases: 24,
+            failure_persistence: None,
+            ..ProptestConfig::default()
+        }
+    }
+
+    /// Any Unicode, with the characters that break JSON and paths over-represented.
+    fn text() -> impl Strategy<Value = String> {
+        let special = ['"', '\\', '\n', '/', ' ', '\0', '\u{e9}', '\u{1F50A}'];
+        let one = prop_oneof![any::<char>(), proptest::sample::select(special.to_vec())];
+        proptest::collection::vec(one, 0..6).prop_map(|c| c.into_iter().collect())
+    }
+
+    /// Entries that are not devices, as a damaged or foreign list may hold them.
+    fn junk() -> impl Strategy<Value = (usize, Value)> {
+        let value = prop_oneof![
+            Just(json!(null)),
+            any::<i64>().prop_map(|n| json!(n)),
+            text().prop_map(|t| json!(t)),
+            text().prop_map(|t| json!({"name": t})),
+            text().prop_map(|t| json!({"name": t, "mute": "no", "kind": 5})),
+            Just(json!([])),
+        ];
+        (0..8usize, value)
+    }
+
+    fn leak(text: String) -> &'static str {
+        Box::leak(text.into_boxed_str())
+    }
+
+    /// A speaker and a microphone with these names and ports, both the default.
+    fn console(sink: (String, String), source: (String, String)) -> Shared {
+        let (sink, source) = (
+            (leak(sink.0), leak(sink.1)),
+            (leak(source.0), leak(source.1)),
+        );
+        Rc::new(RefCell::new(World {
+            devices: vec![
+                ("sink", sink.0, sink.1, vec![(sink.1, false)]),
+                ("source", source.0, source.1, vec![(source.1, false)]),
+            ],
+            sink: sink.0,
+            source: source.0,
+            ..World::default()
+        }))
+    }
+
+    fn pair() -> impl Strategy<Value = ((String, String), (String, String))> {
+        ((text(), text()), (text(), text())).prop_filter("distinct real names", |(a, b)| {
+            a.0 != b.0 && a.0 != NO_DEVICE && b.0 != NO_DEVICE
+        })
+    }
+
+    fn both(world: &Shared, sink: &str, source: &str) -> (bool, bool) {
+        let mut world = world.borrow_mut();
+        let port = |w: &World, name: &str| w.devices.iter().find(|d| d.1 == name).unwrap().2;
+        let (sink_port, source_port) = (port(&world, sink), port(&world, source));
+        (
+            *world.muted(sink, sink_port),
+            *world.muted(source, source_port),
+        )
+    }
+
+    proptest! {
+        #![proptest_config(config())]
+
+        #[test]
+        fn nothing_it_prints_or_leaves_in_the_file_ends_the_backend(
+            list in proptest::collection::vec(any::<u8>(), 0..64),
+            info in proptest::collection::vec(any::<u8>(), 0..64),
+            file in proptest::collection::vec(any::<u8>(), 0..96),
+        ) {
+            let (folder, world) = (Folder::new("bytes"), World::console());
+            std::fs::write(folder.0.join("muted.json"), &file).unwrap();
+            let audio = folder.open(&world);
+            let _ = audio.busy(OFF);
+            world.borrow_mut().prints = Some(String::from_utf8_lossy(&list).into_owned());
+            world.borrow_mut().info = Some(String::from_utf8_lossy(&info).into_owned());
+            wait(audio.sync(ON));
+            wait(audio.sync(OFF));
+        }
+
+        #[test]
+        fn a_bad_entry_among_good_ones_costs_no_good_one(
+            (sink, source) in pair(),
+            junk in proptest::collection::vec(junk(), 0..4),
+            in_file in proptest::collection::vec(junk(), 0..4),
+        ) {
+            let (folder, world) = (Folder::new("junk"), console(sink.clone(), source.clone()));
+            world.borrow_mut().junk = junk;
+            let audio = folder.open(&world);
+            wait(audio.sync(ON));
+            prop_assert_eq!(both(&world, &sink.0, &source.0), (true, true));
+            // killed: the next start reads a file with bad entries between the good ones
+            let path = folder.0.join("muted.json");
+            let mut saved = dk::json::parse(&std::fs::read(&path).unwrap(), None).unwrap();
+            for (at, bad) in in_file {
+                let devices = saved["devices"].as_array_mut().unwrap();
+                devices.insert(at.min(devices.len()), bad);
+            }
+            std::fs::write(&path, saved.to_string()).unwrap();
+            drop(audio);
+            let audio = folder.open(&world);
+            wait(audio.sync(OFF));
+            prop_assert_eq!(both(&world, &sink.0, &source.0), (false, false));
+            prop_assert!(!audio.busy(OFF));
+        }
+
+        #[test]
+        fn any_names_and_ports_come_back_unchanged_after_a_restart(
+            (sink, source) in pair(),
+        ) {
+            let (folder, world) = (Folder::new("round"), console(sink.clone(), source.clone()));
+            wait(folder.open(&world).sync(ON));
+            prop_assert_eq!(both(&world, &sink.0, &source.0), (true, true));
+            // write, read, write again: the second start gives back what the first muted
+            let audio = folder.open(&world);
+            prop_assert!(audio.busy(OFF));
+            wait(audio.sync(OFF));
+            prop_assert_eq!(both(&world, &sink.0, &source.0), (false, false));
+            prop_assert!(!audio.busy(OFF));
+        }
+    }
 }
