@@ -408,6 +408,22 @@ test('the black leaves Steam\'s PIN screen free and comes back after it', async 
   assert.equal(reports().at(-1), 'covered');
 });
 
+test('an automatic black ends also at a PIN screen that is gone at once', async () => {
+  const steam = fakeSteam();
+  let locked = false;
+  steam.globals.securitystore = { IsLockScreenActive: () => locked };
+  const { h, blackout } = await start(steam, { on: true, auto: true, auto_black: true });
+  assert.ok(steam.black());
+  locked = true;
+  h.advance(1000);  // one check of the black, none of the automatic black
+  await settle();
+  locked = false;
+  h.advance(1000);
+  await settle();
+  assert.equal(steam.black(), undefined);
+  assert.equal(blackout.get().on, false);
+});
+
 test('an automatic black ends at the PIN screen and does not start over it', async () => {
   const steam = fakeSteam();
   let locked = true;

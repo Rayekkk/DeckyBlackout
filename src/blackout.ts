@@ -165,7 +165,7 @@ export class Blackout {
     if (!state?.auto_black) this.activity.stop();
     else this.seesActivity = this.activity.listen();
     if (this.on) {
-      if (this.auto && (game || locked)) this.leave();
+      if (this.auto && game) this.leave();
     } else if (!state?.auto_black || !this.seesActivity || game || locked || slept) {
       this.usedAt = now;
     } else if (now - this.usedAt >= state.auto_minutes * 60_000) {
@@ -196,8 +196,11 @@ export class Blackout {
     if (this.stopped) return;
     const { state } = this.queue.get();
     if (this.on) {
-      // the black comes back after the PIN
-      if (lockScreenShown()) this.screen.hide();
+      // the black comes back after the PIN, the automatic one does not
+      if (lockScreenShown()) {
+        if (this.auto) return this.leave();
+        this.screen.hide();
+      }
       // a button that turns the black off cannot also play the game under it
       else this.screen.show(state?.strength ?? 100, !!state?.keep_controls && !state.exit_on_button && !this.auto);
       this.timer ??= setInterval(this.draw, CHECK_MS);
