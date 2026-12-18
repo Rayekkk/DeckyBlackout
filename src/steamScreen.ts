@@ -72,6 +72,11 @@ const compositionStore = (): CompositionStore | undefined => {
   return complete ? store as CompositionStore : undefined;
 };
 
+/** Steam asks for its PIN. That screen lies under the black, takes the Steam and Quick Access buttons for itself, and
+ *  nothing else leads out: whatever covers it locks the user out. False when this Steam does not say. */
+export const lockScreenShown = () =>
+  attempt(() => (window as { securitystore?: { IsLockScreenActive?(): boolean } }).securitystore?.IsLockScreenActive?.()) === true;
+
 export class SteamScreen {
   private element?: HTMLElement;
   private view?: Window;

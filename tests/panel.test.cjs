@@ -378,6 +378,45 @@ test('an automatic black ends when a game starts; one turned on by hand stays', 
   }
 });
 
+test('the black leaves Steam\'s PIN screen free and comes back after it', async () => {
+  const steam = fakeSteam();
+  let locked = false;
+  steam.globals.securitystore = { IsLockScreenActive: () => locked };
+  const { h, blackout, reports } = await start(steam, { on: true });
+  assert.ok(steam.black());
+  locked = true;
+  h.advance(1000);
+  await settle();
+  assert.equal(steam.black(), undefined);
+  assert.equal(steam.press(1), 'passed');  // the PIN is typed with buttons
+  assert.deepEqual(steam.counts, [0, 0, 0, 0, 0]);
+  assert.equal(blackout.get().on, true);
+  assert.equal(reports().at(-1), 'off');
+  locked = false;
+  h.advance(1000);
+  await settle();
+  assert.ok(steam.black());
+  assert.equal(reports().at(-1), 'covered');
+});
+
+test('an automatic black ends at the PIN screen and does not start over it', async () => {
+  const steam = fakeSteam();
+  let locked = true;
+  steam.globals.securitystore = { IsLockScreenActive: () => locked };
+  const { h, blackout } = await start(steam, { on: true, auto: true, auto_black: true, auto_minutes: 1 });
+  await pass(h, 4);
+  assert.equal(blackout.get().on, false);
+  h.respond('set_on', ok({ auto_black: true, auto_minutes: 1 }));
+  await settle();
+  await pass(h, 120);
+  assert.equal(blackout.get().on, false);
+  locked = false;
+  await pass(h, 50);
+  assert.equal(steam.black(), undefined);  // the time starts anew
+  await pass(h, 14);
+  assert.ok(steam.black());
+});
+
 test('without the option nothing listens; without Steam\'s word nothing turns on by itself', async () => {
   const steam = fakeSteam();
   const off = await start(steam, { auto_minutes: 1 });

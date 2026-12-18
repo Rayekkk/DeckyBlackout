@@ -10,7 +10,7 @@ import { watchRunningApp } from "@rayek/deckykit/frontend/steamInternals";
 import { notify } from "@rayek/deckykit/frontend/ui";
 import { createWriteQueue, QueueView } from "@rayek/deckykit/frontend/writeQueue";
 import { closeMenus, SteamActivity } from "./steamActivity";
-import { Input, ScreenStatus, SteamScreen } from "./steamScreen";
+import { Input, lockScreenShown, ScreenStatus, SteamScreen } from "./steamScreen";
 
 export const NAME = "Decky Blackout";
 export const SILENT = "The plugin's backend is not answering. Changes last until the next restart.";
@@ -152,18 +152,19 @@ export class Blackout {
     if (this.auto || (input === "button" && this.queue.get().state?.exit_on_button)) this.leave();
   }
 
-  /** Every 2 s and when a game starts or ends: the automatic black, only while no game runs. */
+  /** Every 2 s and when a game starts or ends: the automatic black, only while no game runs and Steam asks for no PIN. */
   private watch(game: boolean) {
     if (this.stopped) return;
     const now = Date.now();
     const slept = now < this.checkedAt || now - this.checkedAt > SLEPT_MS;  // or the clock was set
     this.checkedAt = now;
     const { state } = this.queue.get();
+    const locked = lockScreenShown();
     if (!state?.auto_black) this.activity.stop();
     else this.seesActivity = this.activity.listen();
     if (this.on) {
-      if (this.auto && game) this.leave();
-    } else if (!state?.auto_black || !this.seesActivity || game || slept) {
+      if (this.auto && (game || locked)) this.leave();
+    } else if (!state?.auto_black || !this.seesActivity || game || locked || slept) {
       this.usedAt = now;
     } else if (now - this.usedAt >= state.auto_minutes * 60_000) {
       closeMenus();
@@ -193,8 +194,10 @@ export class Blackout {
     if (this.stopped) return;
     const { state } = this.queue.get();
     if (this.on) {
+      // the black comes back after the PIN
+      if (lockScreenShown()) this.screen.hide();
       // a button that turns the black off cannot also play the game under it
-      this.screen.show(state?.strength ?? 100, !!state?.keep_controls && !state.exit_on_button && !this.auto);
+      else this.screen.show(state?.strength ?? 100, !!state?.keep_controls && !state.exit_on_button && !this.auto);
       this.timer ??= setInterval(this.draw, CHECK_MS);
     } else {
       this.screen.hide();

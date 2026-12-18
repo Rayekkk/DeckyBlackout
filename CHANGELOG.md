@@ -17,5 +17,6 @@ All notable changes to Decky Blackout, newest first.
 
 - Controls: touch and buttons are blocked under the black unless you keep them active.
 - Ways out: optionally any button, or waking the console up, turns the black off.
+- PIN screen: the black leaves Steam's lock screen free and comes back after it.
 - Sound: speakers and microphone can be muted while the screen is black; then they are back as they were.
 - About: the version, the license and updates from GitHub, checked once a day unless you turn that off.

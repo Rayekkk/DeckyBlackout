@@ -18,6 +18,8 @@ Everything is in one panel in the Quick Access Menu.
 
 The Quick Access Menu and Steam's menu open above the black, so there is always a way to turn it off. The black comes back after Steam or Decky restarts, unless it turned on by itself.
 
+When Steam asks for its PIN, the black goes away within a second, because nothing opens above that screen. It comes back after the PIN, unless it turned on by itself.
+
 A game under the black still uses the battery and the graphics chip.
 
 ### Automatic
