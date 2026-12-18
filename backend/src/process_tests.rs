@@ -95,6 +95,7 @@ impl Console {
             child,
             stream,
             lines,
+            changed: 0,
         }
     }
 }
@@ -108,6 +109,8 @@ struct Backend {
     child: Child,
     stream: UnixStream,
     lines: BufReader<UnixStream>,
+    /// The `changed` events that came in between the answers so far.
+    changed: usize,
 }
 impl Backend {
     fn send(&mut self, mut message: Value) -> Value {
@@ -124,6 +127,7 @@ impl Backend {
                 assert_eq!(answer["success"], true, "{answer}");
                 return answer["res"].clone();
             }
+            self.changed += usize::from(answer["event"] == "changed");
         }
     }
     fn call(&mut self, method: &str, args: Value) -> Value {
@@ -228,11 +232,20 @@ fn a_mute_that_pactl_refuses_is_said_until_it_works() {
     backend.call("report_screen", json!(["covered"]));
     let backend = RefCell::new(backend);
     let error = || backend.borrow_mut().call("get_state", json!([]))["sound_error"].clone();
+    // the panel hears about the error, and its end, only from `changed`: once each, none while it stays
+    let events = || {
+        std::thread::sleep(Duration::from_millis(1500));
+        error();
+        backend.borrow().changed
+    };
+    let settings = backend.borrow().changed;
     console.until("no error", || error().is_string());
     assert!(!console.muted());
+    assert_eq!(events(), settings + 1, "error told");
     std::fs::remove_file(&refuse).unwrap();
     console.until("still an error", || error().is_null());
     assert!(console.muted());
+    assert_eq!(events(), settings + 2, "end told");
 }
 
 #[test]
