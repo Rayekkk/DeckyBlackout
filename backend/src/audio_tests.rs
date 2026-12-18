@@ -300,12 +300,33 @@ fn a_failed_mute_or_unmute_is_said_and_tried_again() {
 }
 
 #[test]
+fn a_device_still_silent_is_said_before_one_that_cannot_be_muted() {
+    let (folder, world) = (Folder::new("both"), World::console());
+    let audio = folder.open(&world);
+    let only = |sound| Wanted {
+        sound,
+        microphone: !sound,
+    };
+    wait(audio.sync(only(false)));
+    world.borrow_mut().refuse = true;
+    for full in [true, false] {
+        if full {
+            fault::fail_after_bytes(0, fault::ENOSPC);
+        }
+        wait(audio.sync(only(true)));
+        fault::clear();
+        assert!(*world.borrow_mut().muted("mic", "internal"));
+        assert_eq!(audio.error(), Some(NOT_BACK));
+    }
+}
+
+#[test]
 fn an_error_for_the_log_does_not_name_the_device() {
     let (folder, world) = (Folder::new("log"), World::console());
     let audio = folder.open(&world);
     world.borrow_mut().refuse = true;
     let error = wait(audio.bring(ON)).unwrap_err().1.shown();
-    assert_eq!(error, "set-source-mute: CalledProcessError");
+    assert_eq!(error, "set-sink-mute: CalledProcessError");
 }
 
 #[test]

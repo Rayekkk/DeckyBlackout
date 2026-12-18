@@ -185,6 +185,7 @@ impl<P: Pactl> Audio<P> {
     async fn bring(&self, wanted: Wanted) -> Result<(), (&'static str, Error)> {
         let text = if wanted.any() { NOT_MUTED } else { NOT_BACK };
         let found = self.devices().await.map_err(|e| (text, e))?;
+        // the first failure is the one told: a device that is still silent matters most
         let mut failed = Ok(());
         // what is to be given back comes first: a failure to mute must not keep it
         let entries = self.entries.borrow().clone();
@@ -210,7 +211,6 @@ impl<P: Pactl> Audio<P> {
         if self.unsaved.get()
             && let Err(e) = self.save()
         {
-            // a device that is still silent matters more
             return failed.and(Err((NOT_SAVED, e)));
         }
         for now in found
@@ -226,7 +226,9 @@ impl<P: Pactl> Audio<P> {
                 }
                 Some(Owner::Ours) => {
                     self.set_owner(&now.device, Owner::User);
-                    self.save().map_err(|e| (NOT_SAVED, e))?;
+                    if let Err(e) = self.save() {
+                        failed = failed.and(Err((NOT_SAVED, e)));
+                    }
                     continue;
                 }
                 None if now.muted => {
@@ -238,10 +240,10 @@ impl<P: Pactl> Audio<P> {
             self.set_owner(&now.device, Owner::Trying);
             if let Err(e) = self.save() {
                 self.forget(&now.device);
-                failed = Err((NOT_SAVED, e));
+                failed = failed.and(Err((NOT_SAVED, e)));
             } else if let Err(e) = self.mute(&now.device, true).await {
                 // a late answer may have muted it after all, so it stays in the file
-                failed = Err((NOT_MUTED, e));
+                failed = failed.and(Err((NOT_MUTED, e)));
             } else {
                 self.set_owner(&now.device, Owner::Ours);
             }
