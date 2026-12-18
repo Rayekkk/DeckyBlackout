@@ -146,6 +146,12 @@ export class Blackout {
     if (this.unsaved && !this.queue.get().error && !this.stopped) this.turn(this.on, this.auto);
   }
 
+  /** Something is about to open that the black would hide: no black now, and the time without input starts anew. */
+  makeRoom() {
+    this.usedAt = Date.now();
+    this.leave();
+  }
+
   private leave() {
     if (this.on && !this.stopped) this.turn(false);
   }

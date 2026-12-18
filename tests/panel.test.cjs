@@ -517,6 +517,28 @@ test('a newer release is offered on the main page, and About asks for exactly th
   assert.deepEqual(saves(), [[true, false], [false, false]]);
 });
 
+test('the black that turned on during a long download does not hide the install window', async () => {
+  for (const seconds of [70, 50]) {
+    const steam = fakeSteam();
+    const { h, panel } = await start(steam, { auto_black: true, auto_minutes: 1 });
+    panel(); await settle(); h.respond('get_state', ok({ auto_black: true, auto_minutes: 1 })); await settle();
+    h.respond('updates_check', { ok: true, current_version: '0.1.0', latest_version: '1.0.0', update_available: true, download_available: true,
+      size: 2e6, url: 'https://github.com/x.zip', sha256: 'a'.repeat(64), plugin: 'Decky Blackout' });
+    await settle();
+    const link = all(panel()).filter(e => e.props?.onClick || e.props?.onActivate).find(e => findText(e, 'Version 0.1.0 · updates'));
+    (link.props.onClick ?? link.props.onActivate)();
+    all(panel()).filter(e => e.props?.onClick).find(e => findText(e, 'Update to 1.0.0')).props.onClick();
+    await settle();
+    await pass(h, seconds);
+    assert.equal(!!steam.black(), seconds === 70);
+    h.respond('updates_download', { ok: true, path: '/home/deck/Downloads/x.zip', plugin: 'Decky Blackout', version: '1.0.0', sha256: 'a'.repeat(64) });
+    await settle();
+    assert.equal(steam.black(), undefined);
+    await pass(h, 50);
+    assert.equal(steam.black(), undefined);  // the time starts anew
+  }
+});
+
 test('a clock set back keeps the black reported and the automatic black on time', async () => {
   for (const auto of [false, true]) {
     const steam = fakeSteam();
