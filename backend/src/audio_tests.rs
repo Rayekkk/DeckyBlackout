@@ -100,7 +100,10 @@ impl Pactl for Shared {
             [command, name, on] => {
                 assert!(["set-sink-mute", "set-source-mute"].contains(command));
                 if world.refuse {
-                    return Err(Error::new("CalledProcessError", "refused"));
+                    let text = format!(
+                        "Command 'pactl {command} {name} {on}' returned non-zero exit status 1."
+                    );
+                    return Err(Error::new("CalledProcessError", text));
                 }
                 world.changes += 1;
                 let device = world.devices.iter().find(|d| d.1 == *name);
@@ -294,6 +297,15 @@ fn a_failed_mute_or_unmute_is_said_and_tried_again() {
     wait(audio.sync(OFF));
     assert!(!*world.borrow_mut().muted("card", "speaker"));
     assert_eq!(audio.error(), None);
+}
+
+#[test]
+fn an_error_for_the_log_does_not_name_the_device() {
+    let (folder, world) = (Folder::new("log"), World::console());
+    let audio = folder.open(&world);
+    world.borrow_mut().refuse = true;
+    let error = wait(audio.bring(ON)).unwrap_err().shown();
+    assert_eq!(error, "set-source-mute: CalledProcessError");
 }
 
 #[test]
