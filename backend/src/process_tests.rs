@@ -287,6 +287,19 @@ fn without_its_folders_the_backend_ends_and_writes_nothing() {
 }
 
 #[test]
+fn only_a_device_wakes_the_watch_and_the_end_of_pactl_is_seen() {
+    let console = Console::new("events");
+    // the clients are what our own pactl calls make; sink inputs are the programs'
+    std::fs::write(
+        console.0.join("bin/pactl"),
+        "#!/bin/sh\necho \"Event 'new' on client #1\"\necho \"Event 'change' on sink-input #2\"\necho \"Event 'change' on sink #3\"\n",
+    )
+    .unwrap();
+    let status = console.command("as_events").status().unwrap();
+    assert!(status.success());
+}
+
+#[test]
 #[ignore = "the backend's process, started by the tests above"]
 fn as_backend() {
     main();
@@ -296,4 +309,22 @@ fn as_backend() {
 #[ignore = "the guard's process, started by the tests above"]
 fn as_guard() {
     Guard::serve(dk::plugin::runtime_dir().unwrap().join("muted.json"));
+}
+
+#[test]
+#[ignore = "the watch's process, started by the tests above"]
+fn as_events() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let mut events = Events::start().unwrap();
+        // bounded: a watch that never ends would answer true for ever
+        let mut woke = 0;
+        while woke < 10 && events.next().await {
+            woke += 1;
+        }
+        assert_eq!(woke, 1);
+    });
 }
