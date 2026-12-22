@@ -135,12 +135,16 @@ test('a refused save keeps the black, shows the reason and is tried again', asyn
   assert.equal(blackout.get().on, true);
 });
 
-test('a dead backend is named in the panel and the toast', async () => {
+// As Decky rejects a call into a plugin whose backend ended: no message, only the traceback of main.py.
+const stopped = Object.assign(new Error(''), { pythonTraceback: "Traceback (most recent call last):\n" +
+  "Exception: The plugin's backend stopped. Restart Decky; if it stops again, the Decky log says why.\n" });
+const dead = [['no reason', {}], ['a stopped backend', stopped]];
+for (const [what, error] of dead) test(`a dead backend is named in the panel and the toast: ${what}`, async () => {
   const steam = fakeSteam();
   const { panel, h, blackout } = await start(steam);
   blackout.turn(true);
   await settle();
-  h.fail('set_on', {});
+  h.fail('set_on', error);
   await settle();
   assert.ok(steam.black());
   assert.match(h.toasts[0].body, /backend/);
@@ -148,7 +152,7 @@ test('a dead backend is named in the panel and the toast', async () => {
   // an option goes back, so nothing of it lasts
   toggle(panel(), 'Mute sound').props.onChange(true);
   await settle();
-  h.fail('set_option', {});
+  h.fail('set_option', error);
   await settle();
   assert.equal(toggle(panel(), 'Mute sound').props.checked, false);
   assert.ok(findText(toggle(panel(), 'Mute sound'), 'Restart Decky.'));
