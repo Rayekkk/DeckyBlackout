@@ -238,7 +238,7 @@ pub fn restore(path: &Path, boot: String) -> State {
         validate: Some(&dk::json::require_object),
         ..Json::default()
     };
-    // a damaged file is kept aside by dk::fs and the defaults used
+    // dk::fs keeps a damaged file aside and gives its last good copy, or the defaults without one
     let (saved, detail) = match load_json(path, json!({}), &options) {
         Ok(loaded) => (loaded.value, loaded.detail),
         Err(e) => (json!({}), e.shown()),

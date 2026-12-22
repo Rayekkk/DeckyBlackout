@@ -277,7 +277,8 @@ enum Trouble {
 }
 
 /// Every call that changes something, refused, panicking and with a save that fails at any step: the user reads why, what
-/// is in memory is what is on disk, and the same call made again does what it does when nothing went wrong.
+/// is in memory is what is on disk (but for a bug after the file is written: there the file is ahead), and the same call
+/// made again does what it does when nothing went wrong.
 #[test]
 fn a_call_that_failed_says_why_and_works_when_made_again() {
     let left = |folder: &Folder, blackout: &Blackout<System>| {
