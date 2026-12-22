@@ -228,6 +228,124 @@ fn a_full_disk_says_so_and_changes_nothing() {
     );
 }
 
+/// What goes wrong in a call.
+#[derive(Clone, Copy, Debug)]
+enum Trouble {
+    Refused,
+    Panic,
+    /// A bug after the file is written.
+    PanicAtTheEnd,
+    DiskFull,
+    /// This step of the save fails.
+    Step(usize),
+}
+
+/// Every call that changes something, refused, panicking and with a save that fails at any step: the user reads why, what
+/// is in memory is what is on disk, and the same call made again does what it does when nothing went wrong.
+#[test]
+fn a_call_that_failed_says_why_and_works_when_made_again() {
+    let left = |folder: &Folder, blackout: &Blackout<System>| {
+        let file = std::fs::read_to_string(folder.file()).unwrap_or_default();
+        (blackout.state.borrow().saved(), file)
+    };
+    for (method, good, refused, saves) in [
+        ("set_on", vec![json!(true), json!(false)], None, true),
+        (
+            "set_strength",
+            vec![json!(60)],
+            Some((vec![json!(19)], "Strength must be")),
+            true,
+        ),
+        (
+            "set_auto_minutes",
+            vec![json!(9)],
+            Some((vec![json!(0)], "The time must be")),
+            true,
+        ),
+        (
+            "set_option",
+            vec![json!("mute_sound"), json!(true)],
+            Some((vec![json!("on"), json!(true)], "Unknown option.")),
+            true,
+        ),
+        (
+            "report_screen",
+            vec![json!("game")],
+            Some((vec![json!("black")], "Unknown screen status.")),
+            false,
+        ),
+    ] {
+        let ready = |name: &str| {
+            let folder = Folder::new(name);
+            let blackout = folder.blackout("a");
+            let started = Ready::new();
+            started.set();
+            let plugin = plugin(blackout.clone(), started);
+            plugin.call("set_strength", vec![json!(50)]).unwrap();
+            (folder, blackout, plugin)
+        };
+        let (folder, blackout, plugin) = ready("trial-good");
+        assert_eq!(plugin.call(method, good.clone()).unwrap()["ok"], true);
+        let (want, shown) = (left(&folder, &blackout), state(&plugin));
+        let steps = (0..12).map(Trouble::Step);
+        let troubles = [
+            Trouble::Refused,
+            Trouble::Panic,
+            Trouble::PanicAtTheEnd,
+            Trouble::DiskFull,
+        ];
+        for trouble in troubles.into_iter().chain(steps) {
+            let at = format!("{method} {trouble:?}");
+            let (folder, blackout, plugin) = ready("trial");
+            let before = left(&folder, &blackout);
+            let mut args = good.clone();
+            let mut says = saves.then_some("The change could not be saved: ");
+            let (mut all, mut read) = (None, None);
+            match trouble {
+                Trouble::Refused => {
+                    let Some((bad, text)) = &refused else {
+                        continue;
+                    };
+                    (args, says) = (bad.clone(), Some(*text));
+                }
+                Trouble::Panic => {
+                    all = Some(blackout.state.borrow_mut());
+                    says = Some(UNEXPECTED);
+                }
+                Trouble::PanicAtTheEnd => {
+                    read = Some(blackout.state.borrow());
+                    says = Some(UNEXPECTED);
+                }
+                Trouble::DiskFull => fault::fail_after_bytes(0, fault::ENOSPC),
+                Trouble::Step(k) => fault::fail_at_step(k, fault::EIO),
+            }
+            let answer = plugin.call(method, args).unwrap();
+            fault::clear();
+            drop((all, read));
+            if matches!(trouble, Trouble::Step(_)) && answer["ok"] == true {
+                // past the point where the new file is in place
+                assert_eq!(left(&folder, &blackout), want, "{at}");
+                continue;
+            }
+            match says {
+                Some(says) => {
+                    assert_eq!(answer["ok"], false, "{at}: {answer}");
+                    let error = answer["error"].as_str().unwrap();
+                    assert!(error.starts_with(says), "{at}: {error}");
+                    if !matches!(trouble, Trouble::PanicAtTheEnd) {
+                        assert_eq!(left(&folder, &blackout), before, "{at}");
+                    }
+                }
+                None => assert_eq!(answer["ok"], true, "{at}: {answer}"),
+            }
+            let again = plugin.call(method, good.clone()).unwrap();
+            assert_eq!(again["ok"], true, "{at}: {again}");
+            assert_eq!(left(&folder, &blackout), want, "{at}");
+            assert_eq!(state(&plugin), shown, "{at}");
+        }
+    }
+}
+
 #[test]
 fn a_damaged_settings_file_still_starts() {
     for text in [
