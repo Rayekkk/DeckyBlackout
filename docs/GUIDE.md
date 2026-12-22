@@ -94,6 +94,8 @@ On SteamOS 3.9.10:
 - The black came back after Steam and Decky restarted. With the backend stopped, it still turned on and off.
 - Muting, with virtual outputs and a virtual microphone: switching to another output, an output that disappears and returns, what was muted before, and the backend killed. The sound was back every time.
 - PipeWire restarting under the black, five times: the output stayed muted and got its sound back later. When PipeWire restarts within about a second after the muting, the sound is on again and stays on until the next black.
+- Sleep and waking up, in Steam and with Hades running, 20 seconds each: the black and the muting stayed. With **When the console wakes up** the black was gone and the sound back 0.1 s after waking up.
+- Two real console restarts under the black with the output muted: the sound was back after each. The black returned only with **Return after a console restart**.
 - Nothing pressed for a minute, with the black and without it: the backend used no measurable processor time and 8 MB of memory.
 - The check for updates on both channels. There was no release yet to download.
 
@@ -102,10 +104,8 @@ On SteamOS 3.9.8, not repeated since:
 - Hollow Knight: 40 exits with button presses, none reached the game. A game started under the black is covered too.
 - The automatic black goes away with touch, the left stick and the Quick Access button. In a game nothing happened in 140 seconds without input.
 - Muting while the output changes to the headphone port and back.
-- After a simulated console restart the black did not come back.
-- One real sleep without a game, on an earlier build: the black was gone 0.1 s after waking up.
 
-Not checked: other handhelds and ARM devices, the light of the panel itself, the built-in buttons and sticks under a finger, a real mouse and keyboard, real headphones, HDMI and Bluetooth sound, Remote Play, sleep with a game running or with the sound muted, a real console restart, the PIN screen after real sleep, and the update from a real release.
+Not checked: other handhelds and ARM devices, the light of the panel itself, the built-in buttons and sticks under a finger, a real mouse and keyboard, real headphones, HDMI and Bluetooth sound, Remote Play, the PIN screen after real sleep, and the update from a real release.
 
 ## How it works
 
@@ -113,7 +113,7 @@ The black is an element in the main window of Steam's interface. To get it above
 
 Without **Keep controls active** Steam takes the controls while the black is on, so the game gets neither touch nor buttons. They go back to the game when the black goes.
 
-Muting uses `pactl`. The plugin writes down each device before it mutes it, and unmutes only what is on that list. A second process waits while something is muted: if the backend ends without cleaning up, it turns the sound back on. If that process is gone too, the next start of the plugin does it.
+Muting uses `pactl`. The plugin writes down each device before it mutes it, and unmutes only what is on that list. A second process waits while something is muted: if the backend ends without cleaning up, it turns the sound back on. If that process is gone too, the next start of the plugin does it. When the console shuts down under the black, PipeWire may not save that the sound is back, so the next start checks those devices again.
 
 The backend is a program in Rust that runs as your user. It keeps the settings and mutes the sound. The plugin does not touch the display's power or brightness.
 
