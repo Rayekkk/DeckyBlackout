@@ -9,6 +9,8 @@
 //!   sound card separately. What is not there when the black ends is unmuted when it comes back.
 //! - A device that was already muted, or that the user unmutes under the black, is the user's and is left alone.
 //! - When the default device changes under the black, the new one is muted too.
+//! - WirePlumber saves a mute about a second late, and not at its own end: at a shutdown the device is unmuted but may
+//!   come back muted. So the file keeps what is unmuted then, and the next start looks again.
 
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
@@ -23,6 +25,8 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, ChildStdout, Command};
 
 const TIMEOUT: Duration = Duration::from_secs(2);
+/// Short: the loader kills the plugin 5 s after it asks it to stop.
+const ENDING_TIMEOUT: Duration = Duration::from_secs(1);
 /// PipeWire's placeholder when there is no sound device.
 const NO_DEVICE: &str = "auto_null";
 
@@ -31,12 +35,16 @@ const NOT_BACK: &str = "The sound or the microphone could not be turned back on.
 /// The devices themselves are as they should be, or were left unmuted because of this.
 const NOT_SAVED: &str = "The list of muted devices could not be saved. Until it is, nothing new is muted. Make free space on the disk.";
 
-/// What runs `pactl` with these arguments and gives its output; a fake one in the tests.
+/// What the devices need of the system; a fake one in the tests.
 pub trait Pactl {
+    /// Runs `pactl` with these arguments and gives its output.
     async fn call(&self, args: &[&str]) -> Result<String, Error>;
+    /// The console shuts down or restarts now. Not known is a no: a list kept after an ordinary stop would undo what
+    /// the user mutes later.
+    async fn ending(&self) -> bool;
 }
 
-/// The system's own pactl, in the user's session.
+/// The system's own pactl, in the user's session, and its systemctl.
 pub struct System;
 impl Pactl for System {
     async fn call(&self, args: &[&str]) -> Result<String, Error> {
@@ -49,6 +57,13 @@ impl Pactl for System {
             ..Options::default()
         };
         Ok(run(&argv, TIMEOUT, options).await?.stdout_text())
+    }
+    async fn ending(&self) -> bool {
+        // its exit code is a failure for every state but "running"
+        let argv = ["systemctl", "is-system-running"];
+        run(&argv, ENDING_TIMEOUT, Options::default())
+            .await
+            .is_ok_and(|o| o.stdout_text().trim() == "stopping")
     }
 }
 
@@ -192,11 +207,14 @@ impl<P: Pactl> Audio<P> {
         let mut failed = Ok(());
         // what is to be given back comes first: a failure to mute must not keep it
         let entries = self.entries.borrow().clone();
+        let mut back = vec![];
         for entry in entries {
             if wanted.has(entry.device.kind) {
                 continue;
             }
-            if entry.owner != Owner::User {
+            if entry.owner == Owner::User {
+                self.forget(&entry.device);
+            } else {
                 // not there now: it stays in the file and is unmuted when it is back
                 let Some(now) = found.iter().find(|f| f.device == entry.device) else {
                     continue;
@@ -207,9 +225,15 @@ impl<P: Pactl> Audio<P> {
                     failed = Err((NOT_BACK, e));
                     continue;
                 }
-                self.unsaved.set(true);
+                back.push(entry.device);
             }
-            self.forget(&entry.device);
+        }
+        // asked only now: the sound does not wait for the answer
+        if !back.is_empty() && !self.pactl.ending().await {
+            self.unsaved.set(true);
+            for device in &back {
+                self.forget(device);
+            }
         }
         if self.unsaved.get()
             && let Err(e) = self.save()

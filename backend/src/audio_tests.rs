@@ -42,6 +42,8 @@ struct World {
     changes: usize,
     /// A bug in the call after this many good ones.
     bug_in: Option<usize>,
+    /// The console shuts down.
+    ending: bool,
 }
 type Shared = Rc<RefCell<World>>;
 
@@ -124,6 +126,9 @@ impl Pactl for Shared {
             _ => panic!("pactl {args:?}"),
         })
     }
+    async fn ending(&self) -> bool {
+        self.borrow().ending
+    }
 }
 
 struct Folder(PathBuf);
@@ -203,6 +208,46 @@ fn what_the_user_muted_stays_so_after_a_kill() {
     wait(folder.open(&world).sync(OFF));
     assert!(*world.borrow_mut().muted("card", "speaker"));
     assert!(!*world.borrow_mut().muted("mic", "internal"));
+}
+
+#[test]
+fn a_mute_that_comes_back_after_a_shutdown_is_undone_once() {
+    // the black is off after the start, or returns with it
+    for returns in [false, true] {
+        let (folder, world) = (Folder::new("shutdown"), World::console());
+        let muted = |on: Option<bool>| {
+            let mut world = world.borrow_mut();
+            [("card", "speaker"), ("mic", "internal")].map(|(name, port)| {
+                let mute = world.muted(name, port);
+                *mute = on.unwrap_or(*mute);
+                *mute
+            })
+        };
+        let audio = folder.open(&world);
+        wait(audio.sync(ON));
+        world.borrow_mut().ending = true;
+        // the backend, its next look and the guard
+        wait(audio.sync(OFF));
+        wait(audio.sync(OFF));
+        wait(folder.open(&world).sync(OFF));
+        assert_eq!(muted(None), [false, false]);
+        assert_eq!(audio.error(), None);
+        // WirePlumber had not saved that yet
+        muted(Some(true));
+        world.borrow_mut().ending = false;
+        let audio = folder.open(&world);
+        if returns {
+            wait(audio.sync(ON));
+            assert_eq!(muted(None), [true, true]);
+        }
+        wait(audio.sync(OFF));
+        assert_eq!(muted(None), [false, false]);
+        // what the user mutes from now on is theirs
+        muted(Some(true));
+        wait(audio.sync(OFF));
+        wait(folder.open(&world).sync(OFF));
+        assert_eq!(muted(None), [true, true]);
+    }
 }
 
 #[test]

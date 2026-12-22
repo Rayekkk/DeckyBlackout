@@ -45,12 +45,16 @@ impl Console {
             std::fs::create_dir_all(folder.join(part)).unwrap();
         }
         let console = Self(folder);
-        let pactl = console.0.join("bin/pactl");
-        std::fs::write(&pactl, PACTL).unwrap();
-        std::fs::set_permissions(&pactl, std::fs::Permissions::from_mode(0o755)).unwrap();
+        console.program("pactl", PACTL);
+        console.program("systemctl", "#!/bin/sh\necho running\n");
         std::fs::write(console.0.join("bin/sink"), "false").unwrap();
         std::fs::write(console.0.join("bin/source"), "false").unwrap();
         console
+    }
+    fn program(&self, name: &str, script: &str) {
+        let path = self.0.join("bin").join(name);
+        std::fs::write(&path, script).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
     fn muted(&self) -> bool {
         std::fs::read_to_string(self.0.join("bin/sink"))
@@ -267,6 +271,45 @@ fn the_guard_gives_the_sound_back_when_the_backend_is_gone() {
     drop(guard.stdin.take());
     assert!(guard.wait().unwrap().success());
     assert!(!console.muted());
+}
+
+#[test]
+fn only_a_shutdown_keeps_the_list_for_the_next_start() {
+    for (systemctl, kept) in [
+        (
+            "[ \"$*\" = is-system-running ] && echo stopping; exit 1",
+            true,
+        ),
+        ("echo degraded; exit 1", false),
+        ("exit 1", false),
+        ("exec sleep 30", false),
+    ] {
+        for by_guard in [false, true] {
+            let console = Console::new("shutdown");
+            console.program("systemctl", &format!("#!/bin/sh\n{systemctl}\n"));
+            let mut backend = black(&console);
+            if by_guard {
+                drop(backend);
+                let mut guard = console.command("as_guard").spawn().unwrap();
+                drop(guard.stdin.take());
+                assert!(guard.wait().unwrap().success());
+            } else {
+                backend.send(json!({"lifecycle": "unload"}));
+                drop(backend);
+            }
+            assert!(!console.muted(), "{systemctl}");
+            // PipeWire has the device muted again: WirePlumber's late save, or the user after an ordinary stop
+            std::fs::write(console.0.join("bin/sink"), "true").unwrap();
+            console.program("systemctl", "#!/bin/sh\necho running\n");
+            let _backend = console.start();
+            if kept {
+                console.until("still muted", || !console.muted());
+            } else {
+                std::thread::sleep(Duration::from_millis(500));
+                assert!(console.muted(), "{systemctl}");
+            }
+        }
+    }
 }
 
 #[test]
