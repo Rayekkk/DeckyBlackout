@@ -7,9 +7,15 @@
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+use dk::Value;
+use dk::fs::{Json, write_json};
 
 use super::*;
+use crate::audio::Events;
 
 const PACTL: &str = r#"#!/bin/sh
 cd "$(dirname "$0")" || exit 1

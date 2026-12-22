@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms under GPL section 7: see ADDITIONAL-TERMS.md
 
+use std::path::Path;
 use std::time::Instant;
 
-use dk::fs::{fault, read_json};
+use dk::Value;
+use dk::fs::{Json, fault, read_json};
 use proptest::prelude::*;
 
 use super::*;
+use crate::service::FOLDER;
 use crate::state::{OPTIONS, REPORT_LIFE};
 
 /// A settings folder of its own, removed at the end.

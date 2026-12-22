@@ -456,7 +456,7 @@ fn following(
         .unwrap();
     runtime.block_on(async {
         tokio::select! {
-            () = crate::follow(state.clone(), audio, changed.clone()) => unreachable!(),
+            () = crate::service::follow(state.clone(), audio, changed.clone()) => unreachable!(),
             () = script(state, changed) => {}
         }
     });
@@ -478,7 +478,7 @@ fn the_sound_follows_what_is_reported_of_the_screen() {
         }
         // a black that ends without a word, as when Steam closed: seen at the next look
         state.borrow_mut().on = false;
-        tokio::time::sleep(crate::CHECK + SOON).await;
+        tokio::time::sleep(crate::service::CHECK + SOON).await;
         assert!(!muted());
     });
 }
@@ -493,7 +493,7 @@ fn a_refused_mute_is_shown_and_tried_again_without_a_click() {
         tokio::time::sleep(SOON).await;
         assert!(state.borrow().sound_error.is_some());
         world.borrow_mut().refuse = false;
-        tokio::time::sleep(crate::CHECK + SOON).await;
+        tokio::time::sleep(crate::service::CHECK + SOON).await;
         assert!(*world.borrow_mut().muted("card", "speaker"));
         assert_eq!(state.borrow().sound_error, None);
     });
