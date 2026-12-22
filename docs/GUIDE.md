@@ -14,7 +14,7 @@ Everything is in one panel in the Quick Access Menu.
 ### Screen
 
 - **Black screen** covers everything Steam shows, also a running game. The game is not paused, and its sound goes on. The switch acts at once. The line under it says what is on the screen now and how to turn the black off.
-- **Strength** is how much of the picture is taken away, from 20% to 100%. 100% is fully black; less only darkens the picture.
+- **Strength** is how much of the picture is taken away, from 20% to 100%. 100% is fully black; less only darkens the picture, and a game less than Steam's own screens: at 60%, white (255) becomes 170 in a game and 102 in Steam.
 
 The Quick Access Menu and Steam's menu open above the black, so there is always a way to turn it off. The black comes back after Steam or Decky restarts, unless it turned on by itself.
 
@@ -91,9 +91,9 @@ On a Legion Go 2 with SteamOS 3.9.8, Decky 4.0.0 and Hollow Knight:
 - 40 exits with injected button presses in a game: none reached the game, and the next press did.
 - Muting: changing the output to the headphone port and back, stopping the backend, restarting Decky and restarting Steam. The sound was back every time.
 - The automatic black: on after a minute without input in Steam, off with touch, a button, the left stick and the Quick Access button. In a game nothing happened in 140 seconds without input.
-- One real sleep without a game: the black was gone 0.1 s after waking up.
+- One real sleep without a game, on an earlier build: the black was gone 0.1 s after waking up.
 
-Not checked: other handhelds and ARM devices, a game with an HDR picture, other games, real headphones, HDMI and Bluetooth sound, PipeWire restarting while the sound is muted, a mouse and keyboard, the built-in sticks (a virtual controller was used), Remote Play, sleep with a game running or with the sound muted, a real console restart, the PIN screen after real sleep, switching between Desktop and Gaming Mode, and the update from a real release.
+Not checked: other handhelds and ARM devices, a game with an HDR picture, other games, real headphones, HDMI and Bluetooth sound, PipeWire restarting while the sound is muted, a mouse and keyboard, the built-in buttons and sticks (injected presses and a virtual controller were used), Remote Play, sleep with a game running or with the sound muted, a real console restart, the PIN screen after real sleep, switching between Desktop and Gaming Mode, and the update from a real release.
 
 ## How it works
 

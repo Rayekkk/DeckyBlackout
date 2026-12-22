@@ -9,6 +9,7 @@ All notable changes to Decky Blackout, newest first.
 **Black screen**
 
 - Black screen: covers everything at once, also a running game, and comes back after Steam or Decky restarts.
+- Console restart: optionally the black comes back after it too.
 - Strength: full black, or only a darker picture.
 - Automatic: optionally turns on after 1 to 60 minutes without input, only while no game runs.
 - True state: the panel says when a game is not covered, and why.
