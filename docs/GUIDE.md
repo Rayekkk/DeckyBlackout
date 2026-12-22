@@ -83,17 +83,29 @@ Opening **About** turns the black off: its lists and questions and Decky's insta
 
 ## What was tested
 
-On a Legion Go 2 with SteamOS 3.9.8, Decky 4.0.0 and Hollow Knight:
+On a Legion Go 2 with Decky 4.0.0. Buttons, the mouse, the keyboard and the extra sound devices were virtual ones, made by software.
 
-- The black is 0, 0, 0 in every pixel of a screenshot of all layers, in Steam, over a game, and over a game started under it. Light from the panel itself was not measured.
-- It came back after Steam and Decky restarted. After a simulated console restart it did not.
-- With the backend stopped, the black still turned on and off.
-- 40 exits with injected button presses in a game: none reached the game, and the next press did.
-- Muting: changing the output to the headphone port and back, stopping the backend, restarting Decky and restarting Steam. The sound was back every time.
-- The automatic black: on after a minute without input in Steam, off with touch, a button, the left stick and the Quick Access button. In a game nothing happened in 140 seconds without input.
+On SteamOS 3.9.10:
+
+- Marvel's Spider-Man Remastered with an HDR picture, Hades and Portal 2: the black is 0, 0, 0 in every pixel of a screenshot of all layers. Button presses under the black did not reach the game, the ones after it did. In Hades the same with a keyboard.
+- **Keep controls active** in the same three games: a press reaches the game and the black stays.
+- In Steam: moving the mouse and typing leave the automatic black on, a click and any button turn it off, and nothing under it is pressed. Both the mouse and the keyboard start the time of **After** again.
+- Desktop Mode and back with the black on: the black came back about 4 seconds after Steam's screen did. In Desktop Mode nothing is black, and the muted sound came back after about 30 seconds.
+- The black came back after Steam and Decky restarted. With the backend stopped, it still turned on and off.
+- Muting, with virtual outputs and a virtual microphone: switching to another output, an output that disappears and returns, what was muted before, and the backend killed. The sound was back every time.
+- PipeWire restarting under the black, five times: the output stayed muted and got its sound back later. When PipeWire restarts within about a second after the muting, the sound is on again and stays on until the next black.
+- Nothing pressed for a minute, with the black and without it: the backend used no measurable processor time and 8 MB of memory.
+- The check for updates on both channels. There was no release yet to download.
+
+On SteamOS 3.9.8, not repeated since:
+
+- Hollow Knight: 40 exits with button presses, none reached the game. A game started under the black is covered too.
+- The automatic black goes away with touch, the left stick and the Quick Access button. In a game nothing happened in 140 seconds without input.
+- Muting while the output changes to the headphone port and back.
+- After a simulated console restart the black did not come back.
 - One real sleep without a game, on an earlier build: the black was gone 0.1 s after waking up.
 
-Not checked: other handhelds and ARM devices, a game with an HDR picture, other games, real headphones, HDMI and Bluetooth sound, PipeWire restarting while the sound is muted, a mouse and keyboard, the built-in buttons and sticks (injected presses and a virtual controller were used), Remote Play, sleep with a game running or with the sound muted, a real console restart, the PIN screen after real sleep, switching between Desktop and Gaming Mode, and the update from a real release.
+Not checked: other handhelds and ARM devices, the light of the panel itself, the built-in buttons and sticks under a finger, a real mouse and keyboard, real headphones, HDMI and Bluetooth sound, Remote Play, sleep with a game running or with the sound muted, a real console restart, the PIN screen after real sleep, and the update from a real release.
 
 ## How it works
 
