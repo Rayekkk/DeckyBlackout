@@ -516,9 +516,31 @@ test('a newer release is offered on the main page, and About asks for exactly th
   const button = all(panel()).filter(e => e.props?.onClick).find(e => findText(e, 'Update to 1.0.0'));
   button.props.onClick();
   await settle();
-  assert.deepEqual(h.calls.filter(c => c.name === 'updates_download').map(c => c.args), [['1.0.0']]);
+  assert.deepEqual(h.calls.filter(c => c.name === 'updates_download').map(c => c.args), [['1.0.0', 'stable']]);
   assert.equal(steam.black(), undefined);  // it would hide Decky's install window
   assert.deepEqual(saves(), [[true, false], [false, false]]);
+});
+
+test('the update channel chosen in About goes with every check and download', async () => {
+  const { h, panel } = await start(fakeSteam());
+  const newer = latest_version => ({ ok: true, current_version: '0.1.0', latest_version, update_available: true, download_available: true });
+  const args = name => h.calls.filter(c => c.name === name).map(c => c.args);
+  const press = text => { const e = all(panel()).filter(n => n.props?.onClick || n.props?.onActivate).find(n => findText(n, text));
+    (e.props.onClick ?? e.props.onActivate)(); };
+  h.respond('updates_check', newer('1.0.0'));
+  await settle();
+  press('Version 0.1.0 · updates');
+  press('Update to 1.0.0');
+  await settle();
+  h.respond('updates_download', { ok: false, error: 'The disk is full.' });
+  await settle();
+  find(panel(), 'DropdownItem', 'Update channel').props.onChange({ data: 'beta' });
+  h.respond('updates_check', newer('1.1.0-pre.1'));
+  await settle();
+  press('Update to 1.1.0-pre.1');
+  await settle();
+  assert.deepEqual(args('updates_check'), [['stable'], ['beta']]);
+  assert.deepEqual(args('updates_download'), [['1.0.0', 'stable'], ['1.1.0-pre.1', 'beta']]);
 });
 
 test('the black that turned on during a long download does not hide the install window', async () => {

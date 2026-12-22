@@ -77,6 +77,8 @@ The plugin asks GitHub for a newer release when it starts and then once a day. Y
 
 When there is a newer release, a row at the top of the panel opens **About**. **Update to &lt;version&gt;** saves its ZIP to your Downloads folder, checks it against the size and SHA-256 GitHub states, and opens Decky's install window. It also turns the black off, because that window opens under it, like every window of Steam and Decky. Confirm it to update. Your settings stay.
 
+**Update channel** in **About** says which versions are offered: **Stable**, the default, only full releases; **Beta** also test versions such as `1.1.0-pre.1` before their full release. Back on **Stable** you keep the installed version until a newer full release is out.
+
 ## What was tested
 
 On a Legion Go 2 with SteamOS 3.9.8, Decky 4.0.0 and Hollow Knight:

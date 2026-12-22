@@ -75,14 +75,14 @@ fn plugin<P: Pactl + 'static>(blackout: Rc<Blackout<P>>, ready: Ready) -> Plugin
             &rpc,
             "updates_check",
             &[],
-            &[],
+            &[("channel", json!("stable"))],
             on(&blackout, Blackout::updates_check),
         )
         .rpc(
             &rpc,
             "updates_download",
             &["version"],
-            &[],
+            &[("channel", json!("stable"))],
             on(&blackout, Blackout::updates_download),
         )
         .on_main(move || async move {

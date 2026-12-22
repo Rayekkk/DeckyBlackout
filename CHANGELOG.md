@@ -20,3 +20,4 @@ All notable changes to Decky Blackout, newest first.
 - PIN screen: the black leaves Steam's lock screen free and comes back after it.
 - Sound: speakers and microphone can be muted while the screen is black; then they are back as they were.
 - About: the version, the license and updates from GitHub, checked once a day unless you turn that off.
+- Updates: **Update channel** in About, Stable or Beta. Beta also offers test versions before their full release.

@@ -2,7 +2,7 @@
 // Additional terms under GPL section 7: see ADDITIONAL-TERMS.md
 import { callable, definePlugin } from "@decky/api";
 import { PanelSection, PanelSectionRow, SliderField, ToggleField, staticClasses, useQuickAccessVisible } from "@decky/ui";
-import { AboutPage, UpdateBanner, UpdateCheck, UpdateController, UpdateDownload } from "@rayek/deckykit/frontend/about";
+import { AboutPage, UpdateBanner, UpdateChannel, UpdateCheck, UpdateController, UpdateDownload } from "@rayek/deckykit/frontend/about";
 import { colors, Icon, infoRow, PageHeader, PageShell, SectionLink, statusPlaceholder } from "@rayek/deckykit/frontend/ui";
 import { FC, ReactNode, useEffect, useState } from "react";
 import { Blackout, NAME, Option, reason, SILENT, SILENT_BLACK, View } from "./blackout";
@@ -11,8 +11,8 @@ const MIN_STRENGTH = 20, MAX_STRENGTH = 100, STRENGTH_STEP = 5;
 
 const MAX_MINUTES = 60;
 
-const checkUpdates = callable<[], UpdateCheck>("updates_check");
-const downloadUpdate = callable<[version: string], UpdateDownload>("updates_download");
+const checkUpdates = callable<[channel?: UpdateChannel], UpdateCheck>("updates_check");
+const downloadUpdate = callable<[version: string, channel?: UpdateChannel], UpdateDownload>("updates_download");
 
 const summary = ({ on, auto, status, state }: View) => {
   if (!on || status !== "covered") return "Covers everything, also a running game. The console keeps working.";
@@ -118,11 +118,12 @@ export default definePlugin(() => {
   blackout.start();
   // belongs to the plugin, not the panel: closing the menu keeps a check or a download going
   const updates = new UpdateController({
+    channels: true,
     check: checkUpdates,
-    download: async version => {
+    download: async (version, channel) => {
       // Decky's install window opens in Steam's main window, so the black would hide it
       blackout.makeRoom();
-      const result = await downloadUpdate(version);
+      const result = await downloadUpdate(version, channel);
       // a long download is time without input too
       if (result.ok) blackout.makeRoom();
       return result;

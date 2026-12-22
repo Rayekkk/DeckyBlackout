@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use dk::fs::{Json, load_json, sweep_temp, write_json};
 use dk::plugin::{emit, info, warn};
 use dk::rpc::ok;
-use dk::update::{Config, Updates};
+use dk::update::{Channel, Config, Updates};
 use dk::{Error, Value, json};
 
 use tokio::sync::Notify;
@@ -156,12 +156,15 @@ impl<P: Pactl> Blackout<P> {
         Ok(ok(None))
     }
 
-    pub async fn updates_check(self: Rc<Self>, (): ()) -> Result<Value, Error> {
-        Ok(self.updates()?.check(true).await)
+    pub async fn updates_check(self: Rc<Self>, (channel,): (Channel,)) -> Result<Value, Error> {
+        Ok(self.updates()?.check_in(channel, true).await)
     }
 
-    pub async fn updates_download(self: Rc<Self>, (version,): (String,)) -> Result<Value, Error> {
-        Ok(self.updates()?.download(&version).await)
+    pub async fn updates_download(
+        self: Rc<Self>,
+        (version, channel): (String, Channel),
+    ) -> Result<Value, Error> {
+        Ok(self.updates()?.download_from(channel, &version).await)
     }
 
     fn updates(&self) -> Result<&Updates, Error> {
