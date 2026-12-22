@@ -4,10 +4,11 @@
 //! The whole backend as a process of its own, as Decky runs it, with a `pactl` that keeps the mutes in two files.
 //! The process is this test program again, started at one of the ignored tests at the end.
 
+use std::cell::RefCell;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 

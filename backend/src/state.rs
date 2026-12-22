@@ -115,10 +115,10 @@ impl State {
             .is_some_and(|i| self.options[i])
     }
 
-    pub fn set_option(&mut self, name: &Value, on: bool) -> Result<(), Error> {
+    pub fn set_option(&mut self, name: &str, on: bool) -> Result<(), Error> {
         let i = OPTIONS
             .iter()
-            .position(|o| name == o)
+            .position(|o| *o == name)
             .ok_or_else(|| Error::refusal("Unknown option."))?;
         self.options[i] = on;
         Ok(())
@@ -133,32 +133,30 @@ impl State {
         }
     }
 
-    pub fn set_strength(&mut self, value: &Value) -> Result<(), Error> {
-        self.strength = value
-            .as_i64()
-            .filter(|v| (MIN_STRENGTH..=MAX_STRENGTH).contains(v))
-            .ok_or_else(|| {
-                Error::refusal(format!(
-                    "Strength must be a whole number from {MIN_STRENGTH} to {MAX_STRENGTH}."
-                ))
-            })?;
+    pub fn set_strength(&mut self, percent: i64) -> Result<(), Error> {
+        if !(MIN_STRENGTH..=MAX_STRENGTH).contains(&percent) {
+            return Err(Error::refusal(format!(
+                "Strength must be a whole number from {MIN_STRENGTH} to {MAX_STRENGTH}."
+            )));
+        }
+        self.strength = percent;
         Ok(())
     }
 
-    pub fn set_auto_minutes(&mut self, value: &Value) -> Result<(), Error> {
-        self.auto_minutes = value
-            .as_i64()
-            .filter(|v| MINUTES.contains(v))
-            .ok_or_else(|| {
-                Error::refusal("The time must be a whole number of minutes from 1 to 60.")
-            })?;
+    pub fn set_auto_minutes(&mut self, minutes: i64) -> Result<(), Error> {
+        if !MINUTES.contains(&minutes) {
+            return Err(Error::refusal(
+                "The time must be a whole number of minutes from 1 to 60.",
+            ));
+        }
+        self.auto_minutes = minutes;
         Ok(())
     }
 
-    pub fn report(&mut self, status: &Value) -> Result<(), Error> {
+    pub fn report(&mut self, status: &str) -> Result<(), Error> {
         let known = STATUSES
             .into_iter()
-            .find(|s| status == s)
+            .find(|s| *s == status)
             .ok_or_else(|| Error::refusal("Unknown screen status."))?;
         self.report = Some((known, Instant::now()));
         Ok(())

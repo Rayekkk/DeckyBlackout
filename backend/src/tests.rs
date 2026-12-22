@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms under GPL section 7: see ADDITIONAL-TERMS.md
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use dk::Value;
 use dk::fs::{Json, fault, read_json};
+use dk::rpc::UNEXPECTED;
 use proptest::prelude::*;
 
 use super::*;
-use crate::service::FOLDER;
-use crate::state::{OPTIONS, REPORT_LIFE};
+use crate::audio::Wanted;
+use crate::service::{FOLDER, NO_HOME, restore, updater};
+use crate::state::{OPTIONS, REPORT_LIFE, State};
 
 /// A settings folder of its own, removed at the end.
 struct Folder(PathBuf);
@@ -23,13 +25,18 @@ impl Folder {
     fn file(&self) -> PathBuf {
         self.0.join("settings.json")
     }
+    fn blackout(&self, boot: &str) -> Rc<Blackout<System>> {
+        let audio = Audio::open(System, self.0.join("muted.json"));
+        let (boot, version) = (boot.to_owned(), String::new());
+        let blackout = Blackout::new(audio, self.file(), boot, version, Path::new(""));
+        blackout.start();
+        Rc::new(blackout)
+    }
     /// The plugin as after its start in this boot of the console.
     fn start(&self, boot: &str) -> Plugin {
         let ready = Ready::new();
         ready.set();
-        let shared = Rc::new(RefCell::new(restore(&self.file(), boot.to_owned())));
-        let audio = Rc::new(Audio::open(System, self.0.join("muted.json")));
-        plugin(shared, audio, None, self.file(), boot.to_owned(), ready)
+        plugin(self.blackout(boot), ready)
     }
 }
 impl Drop for Folder {
@@ -90,7 +97,6 @@ fn bad_values_are_refused_with_the_state_as_it_is() {
     let folder = Folder::new("refused");
     let plugin = folder.start("a");
     for (method, value, text) in [
-        ("set_on", json!("yes"), "on must be true or false."),
         (
             "set_strength",
             json!(19),
@@ -99,11 +105,6 @@ fn bad_values_are_refused_with_the_state_as_it_is() {
         (
             "set_strength",
             json!(101),
-            "Strength must be a whole number from 20 to 100.",
-        ),
-        (
-            "set_strength",
-            json!(50.5),
             "Strength must be a whole number from 20 to 100.",
         ),
         (
@@ -126,21 +127,47 @@ fn an_unknown_option_is_refused() {
     let folder = Folder::new("option");
     let plugin = folder.start("a");
     for (name, on, text) in [
-        (json!("on"), json!(true), "Unknown option."),
-        (json!(5), json!(true), "Unknown option."),
-        (json!("mute_sound"), json!(1), "on must be true or false."),
+        ("on", true, "Unknown option."),
+        ("", false, "Unknown option."),
     ] {
-        let answer = plugin.call("set_option", vec![name, on]).unwrap();
+        let before = state(&plugin);
+        let answer = plugin
+            .call("set_option", vec![json!(name), json!(on)])
+            .unwrap();
         assert_eq!(answer["error"], text);
-        assert_eq!(answer["state"], state(&plugin));
+        assert_eq!(answer["state"], before);
     }
+}
+
+#[test]
+fn arguments_of_a_wrong_type_change_nothing() {
+    let folder = Folder::new("types");
+    let plugin = folder.start("a");
+    let before = state(&plugin);
+    for (method, args) in [
+        ("set_on", vec![json!("yes")]),
+        ("set_on", vec![json!(true), json!(5)]),
+        ("set_strength", vec![json!(50.5)]),
+        ("set_strength", vec![json!("50")]),
+        ("set_auto_minutes", vec![json!(2.5)]),
+        ("set_auto_minutes", vec![json!("5")]),
+        ("set_option", vec![json!(5), json!(true)]),
+        ("set_option", vec![json!("mute_sound"), json!(1)]),
+        ("report_screen", vec![json!(null)]),
+        ("updates_download", vec![json!(1)]),
+    ] {
+        let answer = plugin.call(method, args.clone()).unwrap();
+        assert_eq!(answer["error"], UNEXPECTED, "{method} {args:?}");
+        assert_eq!(state(&plugin), before, "{method} {args:?}");
+    }
+    assert!(!folder.file().exists());
 }
 
 #[test]
 fn sound_is_muted_only_while_a_black_is_reported() {
     let mut s = State::new("a".to_owned());
     let now = Instant::now();
-    s.set_option(&json!("mute_sound"), true).unwrap();
+    s.set_option("mute_sound", true).unwrap();
     assert_eq!(s.wanted(now), Wanted::default());
     s.on = true;
     // nothing draws it: Desktop Mode, or Steam is still starting
@@ -151,7 +178,7 @@ fn sound_is_muted_only_while_a_black_is_reported() {
         ("failed", false),
         ("off", false),
     ] {
-        s.report(&json!(status)).unwrap();
+        s.report(status).unwrap();
         assert_eq!(
             s.wanted(now),
             Wanted {
@@ -161,7 +188,7 @@ fn sound_is_muted_only_while_a_black_is_reported() {
             "{status}"
         );
     }
-    s.report(&json!("covered")).unwrap();
+    s.report("covered").unwrap();
     assert_eq!(s.wanted(Instant::now() + REPORT_LIFE), Wanted::default());
     s.on = false;
     assert_eq!(s.wanted(now), Wanted::default());
@@ -265,16 +292,16 @@ fn an_old_report_is_no_proof_of_a_black_screen() {
     let mut s = State::new("a".to_owned());
     let at = |s: &State, later| s.public_at(Instant::now() + later)["screen"].clone();
     s.on = true;
-    s.report(&json!("covered")).unwrap();
+    s.report("covered").unwrap();
     assert_eq!(at(&s, REPORT_LIFE / 2), "covered");
     assert_eq!(at(&s, REPORT_LIFE), "unknown");
-    s.report(&json!("game")).unwrap();
+    s.report("game").unwrap();
     assert_eq!(at(&s, REPORT_LIFE / 2), "game");
     // turned off, but the panel's side has not said that the black is gone
     s.on = false;
-    s.report(&json!("covered")).unwrap();
+    s.report("covered").unwrap();
     assert_eq!(at(&s, REPORT_LIFE), "unknown");
-    s.report(&json!("off")).unwrap();
+    s.report("off").unwrap();
     assert_eq!(at(&s, REPORT_LIFE * 10), "off");
 }
 
@@ -282,7 +309,7 @@ fn an_old_report_is_no_proof_of_a_black_screen() {
 fn an_old_off_report_does_not_say_off_while_the_black_is_on() {
     let mut s = State::new("a".to_owned());
     s.on = true;
-    s.report(&json!("off")).unwrap();
+    s.report("off").unwrap();
     let at = |later| s.public_at(Instant::now() + later)["screen"].clone();
     assert_eq!(at(REPORT_LIFE / 2), "off");
     assert_eq!(at(REPORT_LIFE), "unknown");
@@ -320,9 +347,6 @@ fn an_automatic_black_is_shown_but_not_saved() {
         (&json!(true), &json!(false))
     );
     assert_eq!(file()["on"], true);
-    assert_eq!(on(json!(5)), state(&plugin));
-    let answer = plugin.call("set_on", vec![json!(true), json!(5)]).unwrap();
-    assert_eq!(answer["error"], "auto must be true or false.");
 }
 
 #[test]

@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms under GPL section 7: see ADDITIONAL-TERMS.md
 
+use std::path::Path;
 use std::rc::Rc;
 
 use dk::fs::fault;
 
 use super::*;
+use crate::service::{Blackout, CHECK};
 
 const ON: Wanted = Wanted {
     sound: true,
@@ -103,12 +105,12 @@ impl Pactl for Shared {
                     let text = format!(
                         "Command 'pactl {command} {name} {on}' returned non-zero exit status 1."
                     );
-                    return Err(Error::new("CalledProcessError", text));
+                    return Err(Error::new(dk::process::FAILED, text));
                 }
                 world.changes += 1;
                 let device = world.devices.iter().find(|d| d.1 == *name);
                 let port = device
-                    .ok_or_else(|| Error::new("CalledProcessError", "No such entity"))?
+                    .ok_or_else(|| Error::new(dk::process::FAILED, "No such entity"))?
                     .2;
                 *world.muted(name, port) = *on == "1";
                 String::new()
@@ -437,18 +439,16 @@ fn on_a_full_disk_a_device_still_silent_is_what_the_panel_says() {
 }
 
 /// Runs the plugin's loop beside `script`, on a clock that jumps to the next timer.
-fn following(
-    name: &str,
-    world: &Shared,
-    script: impl AsyncFnOnce(crate::Shared, Rc<tokio::sync::Notify>),
-) {
+fn following(name: &str, world: &Shared, script: impl AsyncFnOnce(&Blackout<Shared>)) {
     let folder = Folder::new(name);
-    let mut state = crate::State::new("a".to_owned());
-    state.on = true;
-    state.set_option(&json!("mute_sound"), true).unwrap();
-    let state = Rc::new(RefCell::new(state));
-    let changed = Rc::new(tokio::sync::Notify::new());
-    let audio = Rc::new(folder.open(world));
+    let (audio, path) = (folder.open(world), folder.0.join("settings.json"));
+    let blackout = Blackout::new(audio, path, "a".into(), String::new(), Path::new(""));
+    blackout.state.borrow_mut().on = true;
+    blackout
+        .state
+        .borrow_mut()
+        .set_option("mute_sound", true)
+        .unwrap();
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .start_paused(true)
@@ -456,8 +456,8 @@ fn following(
         .unwrap();
     runtime.block_on(async {
         tokio::select! {
-            () = crate::service::follow(state.clone(), audio, changed.clone()) => unreachable!(),
-            () = script(state, changed) => {}
+            () = blackout.follow() => unreachable!(),
+            () = script(&blackout) => {}
         }
     });
 }
@@ -467,18 +467,19 @@ const SOON: Duration = Duration::from_millis(50);
 fn the_sound_follows_what_is_reported_of_the_screen() {
     let world = World::console();
     let muted = || *world.borrow_mut().muted("card", "speaker");
-    following("follow", &world, async |state, changed| {
+    following("follow", &world, async |blackout| {
+        let Blackout { state, changed, .. } = blackout;
         tokio::time::sleep(SOON).await;
         assert!(!muted(), "nothing is reported yet");
         for (status, expected) in [("covered", true), ("failed", false), ("covered", true)] {
-            state.borrow_mut().report(&json!(status)).unwrap();
+            state.borrow_mut().report(status).unwrap();
             changed.notify_one();
             tokio::time::sleep(SOON).await;
             assert_eq!(muted(), expected, "{status}");
         }
         // a black that ends without a word, as when Steam closed: seen at the next look
         state.borrow_mut().on = false;
-        tokio::time::sleep(crate::service::CHECK + SOON).await;
+        tokio::time::sleep(CHECK + SOON).await;
         assert!(!muted());
     });
 }
@@ -487,13 +488,14 @@ fn the_sound_follows_what_is_reported_of_the_screen() {
 fn a_refused_mute_is_shown_and_tried_again_without_a_click() {
     let world = World::console();
     world.borrow_mut().refuse = true;
-    following("retry", &world, async |state, changed| {
-        state.borrow_mut().report(&json!("covered")).unwrap();
+    following("retry", &world, async |blackout| {
+        let Blackout { state, changed, .. } = blackout;
+        state.borrow_mut().report("covered").unwrap();
         changed.notify_one();
         tokio::time::sleep(SOON).await;
         assert!(state.borrow().sound_error.is_some());
         world.borrow_mut().refuse = false;
-        tokio::time::sleep(crate::service::CHECK + SOON).await;
+        tokio::time::sleep(CHECK + SOON).await;
         assert!(*world.borrow_mut().muted("card", "speaker"));
         assert_eq!(state.borrow().sound_error, None);
     });

@@ -292,7 +292,7 @@ impl<P: Pactl> Audio<P> {
             .await
             .map(drop)
             // its text quotes the whole command, and the name of a Bluetooth device holds its MAC address
-            .map_err(|e| Error::new("RuntimeError", format!("{command}: {}", e.name())))
+            .map_err(|e| Error::other(format!("{command}: {}", e.name())))
     }
 
     async fn devices(&self) -> Result<Vec<Found>, Error> {
