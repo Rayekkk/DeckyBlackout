@@ -403,6 +403,17 @@ fn a_damaged_settings_file_still_starts() {
     }
 }
 
+#[test]
+fn settings_that_are_json_but_no_object_come_back_from_the_good_copy() {
+    let folder = Folder::new("no-object");
+    let answer = folder.start("a").call("set_strength", vec![json!(40)]);
+    assert_eq!(answer.unwrap()["ok"], true);
+    for text in ["[]", "null", "7"] {
+        std::fs::write(folder.file(), text).unwrap();
+        assert_eq!(state(&folder.start("a"))["strength"], 40, "{text}");
+    }
+}
+
 proptest! {
     // every case writes to the disk; no regression files in the repository
     #![proptest_config(ProptestConfig { cases: 32, failure_persistence: None, ..ProptestConfig::default() })]
