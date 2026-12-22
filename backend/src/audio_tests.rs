@@ -40,6 +40,8 @@ struct World {
     /// Entries that are no devices, put into the lists at these places.
     junk: Vec<(usize, Value)>,
     changes: usize,
+    /// A bug in the call after this many good ones.
+    bug_in: Option<usize>,
 }
 type Shared = Rc<RefCell<World>>;
 
@@ -74,6 +76,10 @@ impl World {
 impl Pactl for Shared {
     async fn call(&self, args: &[&str]) -> Result<String, Error> {
         let mut world = self.borrow_mut();
+        world.bug_in = match world.bug_in {
+            Some(0) => panic!("on trial"),
+            left => left.map(|n| n - 1),
+        };
         Ok(match args {
             ["-f", "json", "info"] if world.info.is_some() => world.info.clone().unwrap(),
             ["-f", "json", "info"] => {
@@ -327,7 +333,7 @@ fn an_error_for_the_log_does_not_name_the_device() {
     let (folder, world) = (Folder::new("log"), World::console());
     let audio = folder.open(&world);
     world.borrow_mut().refuse = true;
-    let error = wait(audio.bring(ON)).unwrap_err().1.shown();
+    let error = wait(audio.bring(ON, NOT_MUTED)).unwrap_err().1.shown();
     assert_eq!(error, "set-sink-mute: CalledProcessError");
 }
 
@@ -438,6 +444,38 @@ fn on_a_full_disk_a_device_still_silent_is_what_the_panel_says() {
     assert_eq!(audio.error(), Some(NOT_BACK));
 }
 
+#[test]
+fn a_bug_at_any_step_is_said_and_leaves_no_silent_device() {
+    // what is muted, the default devices, their lists and the two mutes
+    for (step, wanted, text) in (0..5).flat_map(|n| [(n, ON, NOT_MUTED), (n, OFF, NOT_BACK)]) {
+        let (folder, world) = (Folder::new("bug"), World::console());
+        let audio = folder.open(&world);
+        let muted = || {
+            let mut world = world.borrow_mut();
+            (
+                *world.muted("card", "speaker"),
+                *world.muted("mic", "internal"),
+            )
+        };
+        if wanted == OFF {
+            wait(audio.sync(ON));
+        }
+        world.borrow_mut().bug_in = Some(step);
+        wait(audio.sync(wanted));
+        world.borrow_mut().bug_in = None;
+        assert_eq!(audio.error(), Some(text), "{step}");
+        // the plugin goes on, or is killed now
+        for audio in [&audio, &folder.open(&world)] {
+            wait(audio.sync(wanted));
+            assert_eq!(muted(), (wanted == ON, wanted == ON), "{step}");
+            assert_eq!(audio.error(), None, "{step}");
+        }
+        wait(audio.sync(OFF));
+        assert_eq!(muted(), (false, false), "{step}");
+        assert!(!audio.busy(OFF), "{step}");
+    }
+}
+
 /// Runs the plugin's loop beside `script`, on a clock that jumps to the next timer.
 fn following(name: &str, world: &Shared, script: impl AsyncFnOnce(&Blackout<Shared>)) {
     let folder = Folder::new(name);
@@ -498,6 +536,25 @@ fn a_refused_mute_is_shown_and_tried_again_without_a_click() {
         tokio::time::sleep(CHECK + SOON).await;
         assert!(*world.borrow_mut().muted("card", "speaker"));
         assert_eq!(state.borrow().sound_error, None);
+    });
+}
+
+#[test]
+fn the_loop_goes_on_after_a_bug() {
+    let world = World::console();
+    let muted = || *world.borrow_mut().muted("card", "speaker");
+    following("loop-bug", &world, async |blackout| {
+        let Blackout { state, changed, .. } = blackout;
+        for (status, black) in [("covered", true), ("off", false)] {
+            world.borrow_mut().bug_in = Some(3);
+            state.borrow_mut().report(status).unwrap();
+            changed.notify_one();
+            tokio::time::sleep(SOON).await;
+            assert!(state.borrow().sound_error.is_some(), "{status}");
+            world.borrow_mut().bug_in = None;
+            tokio::time::sleep(CHECK + SOON).await;
+            assert_eq!((muted(), state.borrow().sound_error), (black, None));
+        }
     });
 }
 

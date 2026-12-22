@@ -173,7 +173,11 @@ impl<P: Pactl> Audio<P> {
         if !self.busy(wanted) {
             return *self.error.borrow_mut() = None;
         }
-        let result = self.bring(wanted).await;
+        let text = if wanted.any() { NOT_MUTED } else { NOT_BACK };
+        // after a bug too: else nobody would give the sound back
+        let result = dk::caught_async(async { Ok(self.bring(wanted, text).await) })
+            .await
+            .unwrap_or_else(|e| Err((text, e)));
         let error = result.err().map(|(text, e)| {
             warn!("sound devices: {}", e.shown());
             text
@@ -181,9 +185,8 @@ impl<P: Pactl> Audio<P> {
         *self.error.borrow_mut() = error;
     }
 
-    /// The error is the panel's text and the log's reason.
-    async fn bring(&self, wanted: Wanted) -> Result<(), (&'static str, Error)> {
-        let text = if wanted.any() { NOT_MUTED } else { NOT_BACK };
+    /// The error is the panel's text (`text` when the devices cannot be read) and the log's reason.
+    async fn bring(&self, wanted: Wanted, text: &'static str) -> Result<(), (&'static str, Error)> {
         let found = self.devices().await.map_err(|e| (text, e))?;
         // the first failure is the one told: a device that is still silent matters most
         let mut failed = Ok(());
