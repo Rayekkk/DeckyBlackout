@@ -53,6 +53,8 @@ const Content: FC<{ blackout: Blackout; updates: UpdateController }> = ({ blacko
     <ToggleField label={label} description={described(text, refused[name])} checked={!!state?.[name] && !disabled} disabled={disabled}
       onChange={on => blackout.setOption(name, on)} />
   </PanelSectionRow>;
+  // What About opens (the list of channels, questions, release notes) lies in Steam's main window, under the black.
+  const openAbout = () => { blackout.makeRoom(); setAbout(true); };
   if (about && state) {
     const close = () => { setLeft(true); setAbout(false); };
     return <PageShell onBack={close}>
@@ -64,7 +66,7 @@ const Content: FC<{ blackout: Blackout; updates: UpdateController }> = ({ blacko
     </PageShell>;
   }
   return <>
-    {state && <UpdateBanner controller={updates} onOpen={() => setAbout(true)} />}
+    {state && <UpdateBanner controller={updates} onOpen={openAbout} />}
     <PanelSection title="Screen">
       <PanelSectionRow>
         <ToggleField label="Black screen" description={described(summary(view), refused.on, SILENT_BLACK)} checked={view.on}
@@ -106,7 +108,7 @@ const Content: FC<{ blackout: Blackout; updates: UpdateController }> = ({ blacko
       </PanelSection>
       <PanelSection>
         <SectionLink title="About" icon={<><circle cx="12" cy="12" r="9" /><path d="M12 11v6m0-10h.01" /></>} focus={left && visible}
-          onOpen={() => setAbout(true)} description={`Version ${state.version} · updates`} />
+          onOpen={openAbout} description={`Version ${state.version} · updates`} />
       </PanelSection>
     </> : statusPlaceholder({ title: "Options", label: "Settings unavailable", error: error ? reason(error) : null,
       onRetry: () => void blackout.refresh() })}

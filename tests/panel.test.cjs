@@ -513,6 +513,8 @@ test('a newer release is offered on the main page, and About asks for exactly th
   assert.ok(steam.black());
   const link = all(panel()).filter(e => e.props?.onClick || e.props?.onActivate).find(e => findText(e, 'Version 0.1.0 · updates'));
   (link.props.onClick ?? link.props.onActivate)();
+  await settle();
+  assert.equal(steam.black(), undefined);  // it would hide the list of channels and every window About opens
   const button = all(panel()).filter(e => e.props?.onClick).find(e => findText(e, 'Update to 1.0.0'));
   button.props.onClick();
   await settle();
