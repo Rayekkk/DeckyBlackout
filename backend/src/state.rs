@@ -51,6 +51,8 @@ pub struct State {
     report: Option<(&'static str, Instant)>,
     /// Why the sound is not as it should be.
     pub sound_error: Option<&'static str>,
+    /// What else settings.json has, as from a later version: written back as it is.
+    unknown: Map<String, Value>,
 }
 
 impl State {
@@ -66,18 +68,20 @@ impl State {
             home: String::new(),
             report: None,
             sound_error: None,
-        }
-    }
-
-    pub fn defaults() -> Map<String, Value> {
-        match Self::new(String::new()).saved() {
-            Value::Object(map) => map,
-            _ => Map::new(),
+            unknown: Map::new(),
         }
     }
 
     /// The content of settings.json.
     pub fn saved(&self) -> Value {
+        let mut saved = self.known();
+        for (key, value) in &self.unknown {
+            saved[key] = value.clone();
+        }
+        saved
+    }
+
+    fn known(&self) -> Value {
         let mut saved = json!({
             "on": self.on && !self.auto,
             "strength": self.strength,
@@ -90,9 +94,15 @@ impl State {
         saved
     }
 
-    /// Takes over what load_settings read: every key is there with its type, but a number may be out of range.
+    /// Takes over what settings.json holds; a value that is missing, of a wrong type or out of range has its default.
     pub fn load(saved: &Value, boot: String) -> Self {
         let mut state = Self::new(boot);
+        let known = state.known();
+        for (key, value) in saved.as_object().into_iter().flatten() {
+            if known.get(key).is_none() {
+                state.unknown.insert(key.clone(), value.clone());
+            }
+        }
         state.strength = saved["strength"]
             .as_i64()
             .filter(|v| (MIN_STRENGTH..=MAX_STRENGTH).contains(v))
@@ -177,7 +187,7 @@ impl State {
     }
 
     pub fn public_at(&self, now: Instant) -> Value {
-        let mut public = self.saved();
+        let mut public = self.known();
         if let Value::Object(map) = &mut public {
             map.remove("boot");
         }

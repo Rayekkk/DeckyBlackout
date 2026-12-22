@@ -228,6 +228,42 @@ fn a_full_disk_says_so_and_changes_nothing() {
     );
 }
 
+#[test]
+fn what_a_later_version_keeps_in_the_file_stays() {
+    let folder = Folder::new("later");
+    std::fs::create_dir_all(&folder.0).unwrap();
+    // `screen` is a name the panel's state has
+    let later = json!({"new": {"a": [1, null]}, "strength": "x", "screen": "red", "on": false});
+    std::fs::write(folder.file(), later.to_string()).unwrap();
+    let plugin = folder.start("a");
+    let shown = state(&plugin);
+    assert_eq!(
+        (&shown["screen"], &shown["new"]),
+        (&json!("off"), &json!(null))
+    );
+    for (method, args, name, value) in [
+        ("set_on", vec![json!(true), json!(false)], "on", json!(true)),
+        ("set_strength", vec![json!(60)], "strength", json!(60)),
+        ("set_auto_minutes", vec![json!(9)], "auto_minutes", json!(9)),
+        (
+            "set_option",
+            vec![json!("mute_sound"), json!(true)],
+            "mute_sound",
+            json!(true),
+        ),
+    ] {
+        // also after a restart
+        for plugin in [&plugin, &folder.start("a")] {
+            assert_eq!(plugin.call(method, args.clone()).unwrap()["ok"], true);
+            let file = read_json(&folder.file(), json!({}), &Json::default()).unwrap();
+            assert_eq!(file[name], value, "{method}");
+            for kept in ["new", "screen"] {
+                assert_eq!(file[kept], later[kept], "{method}");
+            }
+        }
+    }
+}
+
 /// What goes wrong in a call.
 #[derive(Clone, Copy, Debug)]
 enum Trouble {
@@ -400,7 +436,7 @@ proptest! {
         let names = [&["on", "strength", "auto_minutes"][..], &OPTIONS[..]].concat();
         file[names[bad]] = junk;
         std::fs::write(folder.file(), file.to_string()).unwrap();
-        file[names[bad]] = State::defaults()[names[bad]].clone();
+        file[names[bad]] = State::new(String::new()).saved()[names[bad]].clone();
         prop_assert_eq!(restore(&folder.file(), boot).saved(), file);
     }
 }

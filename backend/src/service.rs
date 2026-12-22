@@ -8,11 +8,11 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use dk::fs::{Json, load_settings, sweep_temp, write_json};
+use dk::fs::{Json, load_json, sweep_temp, write_json};
 use dk::plugin::{emit, info, warn};
 use dk::rpc::ok;
 use dk::update::{Config, Updates};
-use dk::{Error, Value};
+use dk::{Error, Value, json};
 
 use tokio::sync::Notify;
 use tokio::time::{sleep, timeout};
@@ -231,10 +231,17 @@ pub fn updater(home: &Path, version: &str) -> Option<Updates> {
 
 /// The state left in settings.json, as of this boot of the console.
 pub fn restore(path: &Path, boot: String) -> State {
+    let options = Json {
+        validate: Some(&dk::json::require_object),
+        ..Json::default()
+    };
     // a damaged file is kept aside by dk::fs and the defaults used
-    let saved = load_settings(path, &State::defaults());
-    if !saved.detail.is_empty() {
-        warn!("settings: {}", saved.detail);
+    let (saved, detail) = match load_json(path, json!({}), &options) {
+        Ok(loaded) => (loaded.value, loaded.detail),
+        Err(e) => (json!({}), e.shown()),
+    };
+    if !detail.is_empty() {
+        warn!("settings: {detail}");
     }
-    State::load(&saved.value, boot)
+    State::load(&saved, boot)
 }
