@@ -42,7 +42,7 @@ When the black cannot cover a game, the panel says so and why.
 |---|---|
 | **Device** | A SteamOS handheld with an OLED screen. Tested on the **Legion Go 2** |
 | **System** | SteamOS in Gaming Mode, tested on 3.9.10 |
-| **Plugin loader** | [Decky Loader](https://decky.xyz), tested on 4.0.0 |
+| **Plugin loader** | The newest stable [Decky Loader](https://decky.xyz), tested on 4.0.0 |
 | **Extra packages** | None |
 
 Not checked yet: other handhelds (AYANEO 3, Odin 3 and other ARM devices), whether the OLED panel gives off no light at all, real headphones, HDMI and Bluetooth sound, the built-in buttons, sticks and touchscreen and a real mouse and keyboard (virtual ones were used), Remote Play, the PIN screen after real sleep, and an update from a real release. [The full list](docs/GUIDE.md#what-was-tested)
