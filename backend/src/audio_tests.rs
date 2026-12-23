@@ -397,6 +397,48 @@ fn a_failed_mute_or_unmute_is_said_and_tried_again() {
 }
 
 #[test]
+fn a_silent_pipewire_is_no_problem_when_only_the_user_muted() {
+    let (folder, world) = (Folder::new("theirs"), World::console());
+    let audio = folder.open(&world);
+    let answers = |on: bool| world.borrow_mut().prints = (!on).then(|| "Connection failure".into());
+    // the speakers muted before the black, the microphone turned back on under it
+    *world.borrow_mut().muted("card", "speaker") = true;
+    wait(audio.sync(ON));
+    *world.borrow_mut().muted("mic", "internal") = false;
+    wait(audio.sync(ON));
+    answers(false);
+    wait(audio.sync(OFF));
+    assert_eq!(audio.error(), None);
+    assert!(!audio.busy(OFF));
+    // with one that is still silent it is said
+    answers(true);
+    wait(audio.sync(ON));
+    answers(false);
+    wait(audio.sync(OFF));
+    assert_eq!(audio.error(), Some(NOT_BACK));
+    answers(true);
+    wait(audio.sync(OFF));
+    assert_eq!(audio.error(), None);
+    assert!(!*world.borrow_mut().muted("mic", "internal"));
+    assert!(*world.borrow_mut().muted("card", "speaker"));
+}
+
+#[test]
+fn a_list_that_only_waits_to_be_saved_needs_no_pipewire() {
+    let (folder, world) = (Folder::new("late-save"), World::console());
+    let audio = folder.open(&world);
+    wait(audio.sync(ON));
+    fault::fail_after_bytes(0, fault::ENOSPC);
+    wait(audio.sync(OFF));
+    fault::clear();
+    // the sound is back already
+    world.borrow_mut().prints = Some("Connection failure".into());
+    wait(audio.sync(OFF));
+    assert_eq!(audio.error(), None);
+    assert!(!folder.open(&world).busy(OFF));
+}
+
+#[test]
 fn a_device_still_silent_is_said_before_one_that_cannot_be_muted() {
     let (folder, world) = (Folder::new("both"), World::console());
     let audio = folder.open(&world);

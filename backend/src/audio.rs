@@ -209,7 +209,16 @@ impl<P: Pactl> Audio<P> {
 
     /// The error is the panel's text (`text` when the devices cannot be read) and the log's reason.
     async fn bring(&self, wanted: Wanted, text: &'static str) -> Result<(), (&'static str, Error)> {
-        let found = self.devices().await.map_err(|e| (text, e))?;
+        // the user's own mutes are nobody's business once the black is off
+        self.entries
+            .borrow_mut()
+            .retain(|e| e.owner != Owner::User || wanted.has(e.device.kind));
+        // with nothing to mute or to give back a silent PipeWire is no problem
+        let found = if wanted.any() || !self.entries.borrow().is_empty() {
+            self.devices().await.map_err(|e| (text, e))?
+        } else {
+            vec![]
+        };
         // the first failure is the one told: a device that is still silent matters most
         let mut failed = Ok(());
         // what is to be given back comes first: a failure to mute must not keep it
@@ -219,21 +228,17 @@ impl<P: Pactl> Audio<P> {
             if wanted.has(entry.device.kind) {
                 continue;
             }
-            if entry.owner == Owner::User {
-                self.forget(&entry.device);
-            } else {
-                // not there now: it stays in the file and is unmuted when it is back
-                let Some(now) = found.iter().find(|f| f.device == entry.device) else {
-                    continue;
-                };
-                if now.muted
-                    && let Err(e) = self.mute(&entry.device, false).await
-                {
-                    failed = Err((NOT_BACK, e));
-                    continue;
-                }
-                back.push(entry.device);
+            // not there now: it stays in the file and is unmuted when it is back
+            let Some(now) = found.iter().find(|f| f.device == entry.device) else {
+                continue;
+            };
+            if now.muted
+                && let Err(e) = self.mute(&entry.device, false).await
+            {
+                failed = Err((NOT_BACK, e));
+                continue;
             }
+            back.push(entry.device);
         }
         // asked only now: the sound does not wait for the answer
         if !back.is_empty() && !self.pactl.ending().await {
