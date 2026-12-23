@@ -44,6 +44,10 @@ struct World {
     bug_in: Option<usize>,
     /// The console shuts down.
     ending: bool,
+    /// Goes up when PipeWire starts again: its cookie.
+    server: u32,
+    /// Goes up when the devices are made anew, as WirePlumber does: their index.
+    made: u32,
 }
 type Shared = Rc<RefCell<World>>;
 
@@ -85,7 +89,8 @@ impl Pactl for Shared {
         Ok(match args {
             ["-f", "json", "info"] if world.info.is_some() => world.info.clone().unwrap(),
             ["-f", "json", "info"] => {
-                json!({"default_sink_name": world.sink, "default_source_name": world.source})
+                let cookie = format!("{:04x}:0000", world.server);
+                json!({"default_sink_name": world.sink, "default_source_name": world.source, "cookie": cookie})
                     .to_string()
             }
             ["-f", "json", "list", _] if world.prints.is_some() => world.prints.clone().unwrap(),
@@ -99,7 +104,7 @@ impl Pactl for Shared {
                         } else {
                             json!(port)
                         };
-                        list.push(json!({"name": name, "mute": muted, "active_port": port}));
+                        list.push(json!({"index": world.made, "name": name, "mute": muted, "active_port": port}));
                     }
                 }
                 for (at, junk) in &world.junk {
@@ -198,6 +203,45 @@ fn what_the_user_muted_or_unmuted_stays_so() {
     *world.borrow_mut().muted("mic", "internal") = false;
     wait(audio.sync(ON));
     assert!(*world.borrow_mut().muted("mic", "internal"));
+}
+
+#[test]
+fn a_mute_lost_with_the_device_is_set_again_and_the_users_unmute_still_wins() {
+    // PipeWire started again (its devices may get the same numbers), or only the devices were made anew
+    for (server, made) in [(1, 0), (0, 1), (1, 1)] {
+        let (folder, world) = (Folder::new("lost"), World::console());
+        let speaker = |on: Option<bool>| {
+            let mut world = world.borrow_mut();
+            let mute = world.muted("card", "speaker");
+            *mute = on.unwrap_or(*mute);
+            *mute
+        };
+        let again = || {
+            let mut world = world.borrow_mut();
+            world.server += server;
+            world.made += made;
+        };
+        let audio = folder.open(&world);
+        wait(audio.sync(ON));
+        // within a second after the mute: WirePlumber had not saved it, so the device comes back with its sound
+        again();
+        speaker(Some(false));
+        wait(audio.sync(ON));
+        assert!(speaker(None), "{server} {made}");
+        // later: it comes back muted, and then the user turns the sound on
+        again();
+        wait(audio.sync(ON));
+        assert!(speaker(None));
+        speaker(Some(false));
+        wait(audio.sync(ON));
+        assert!(!speaker(None), "{server} {made}: the user's");
+        // what the user decided holds through another start too
+        again();
+        wait(audio.sync(ON));
+        assert!(!speaker(None), "{server} {made}: still the user's");
+        wait(audio.sync(OFF));
+        assert!(!speaker(None) && !audio.busy(OFF));
+    }
 }
 
 #[test]

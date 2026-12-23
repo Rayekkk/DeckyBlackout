@@ -11,6 +11,8 @@
 //! - When the default device changes under the black, the new one is muted too.
 //! - WirePlumber saves a mute about a second late, and not at its own end: at a shutdown the device is unmuted but may
 //!   come back muted. So the file keeps what is unmuted then, and the next start looks again.
+//! - For the same reason a device made anew (PipeWire or WirePlumber started again) may have lost its mute: only an
+//!   unmute of the very device that was seen muted is the user's.
 
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
@@ -120,10 +122,14 @@ enum Owner {
 struct Entry {
     device: Device,
     owner: Owner,
+    /// `Found::made` when the owner was decided.
+    made: String,
 }
 
 struct Found {
     device: Device,
+    /// Another one when PipeWire or WirePlumber made the device anew: the server's cookie and the device's number.
+    made: String,
     muted: bool,
     default: bool,
 }
@@ -160,6 +166,7 @@ impl<P: Pactl> Audio<P> {
                 Some(Entry {
                     device,
                     owner: Owner::Trying,
+                    made: String::new(),
                 })
             })
             .collect();
@@ -244,27 +251,27 @@ impl<P: Pactl> Audio<P> {
             .iter()
             .filter(|f| f.default && wanted.has(f.device.kind))
         {
-            match self.owner(&now.device) {
+            match self.owner(now) {
                 Some(Owner::User) => continue,
                 Some(Owner::Ours) if now.muted => continue,
                 Some(Owner::Trying) if now.muted => {
-                    self.set_owner(&now.device, Owner::Ours);
+                    self.set_owner(now, Owner::Ours);
                     continue;
                 }
                 Some(Owner::Ours) => {
-                    self.set_owner(&now.device, Owner::User);
+                    self.set_owner(now, Owner::User);
                     if let Err(e) = self.save() {
                         failed = failed.and(Err((NOT_SAVED, e)));
                     }
                     continue;
                 }
                 None if now.muted => {
-                    self.set_owner(&now.device, Owner::User);
+                    self.set_owner(now, Owner::User);
                     continue;
                 }
                 Some(Owner::Trying) | None => {}
             }
-            self.set_owner(&now.device, Owner::Trying);
+            self.set_owner(now, Owner::Trying);
             if let Err(e) = self.save() {
                 self.forget(&now.device);
                 failed = failed.and(Err((NOT_SAVED, e)));
@@ -272,25 +279,26 @@ impl<P: Pactl> Audio<P> {
                 // a late answer may have muted it after all, so it stays in the file
                 failed = failed.and(Err((NOT_MUTED, e)));
             } else {
-                self.set_owner(&now.device, Owner::Ours);
+                self.set_owner(now, Owner::Ours);
             }
         }
         failed
     }
 
-    fn owner(&self, device: &Device) -> Option<Owner> {
+    fn owner(&self, now: &Found) -> Option<Owner> {
         let entries = self.entries.borrow();
-        entries
-            .iter()
-            .find(|e| e.device == *device)
-            .map(|e| e.owner)
+        let entry = entries.iter().find(|e| e.device == now.device)?;
+        // made anew since then: the mute has to be seen again
+        let lost = entry.owner == Owner::Ours && entry.made != now.made;
+        Some(if lost { Owner::Trying } else { entry.owner })
     }
 
-    fn set_owner(&self, device: &Device, owner: Owner) {
-        self.forget(device);
+    fn set_owner(&self, now: &Found, owner: Owner) {
+        self.forget(&now.device);
         self.entries.borrow_mut().push(Entry {
-            device: device.clone(),
+            device: now.device.clone(),
             owner,
+            made: now.made.clone(),
         });
     }
 
@@ -339,6 +347,7 @@ impl<P: Pactl> Audio<P> {
                 }
                 found.push(Found {
                     default: default == name,
+                    made: format!("{} {}", info["cookie"], d["index"]),
                     device: Device {
                         kind,
                         name: name.to_owned(),
