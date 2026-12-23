@@ -25,7 +25,7 @@ export type Option = "keep_controls" | "after_restart" | "exit_on_button" | "exi
   | "auto_black";
 export interface State extends Record<Option, boolean> {
   on: boolean;
-  /** Turned on by itself: any input turns it off, and it does not come back after a restart. */
+  /** Turned on by itself: any input turns it off, and it does not come back after a restart of Decky. */
   auto: boolean;
   /** Minutes without input before that. */
   auto_minutes: number;

@@ -45,7 +45,7 @@ When the black cannot cover a game, the panel says so and why.
 | **Plugin loader** | [Decky Loader](https://decky.xyz), tested on 4.0.0 |
 | **Extra packages** | None |
 
-Not checked yet: other handhelds (AYANEO 3, Odin 3 and other ARM devices), real headphones, HDMI and Bluetooth sound, the built-in buttons and sticks and a real mouse and keyboard (virtual ones were used), and Remote Play. [What was tested](docs/GUIDE.md#what-was-tested)
+Not checked yet: other handhelds (AYANEO 3, Odin 3 and other ARM devices), real headphones, HDMI and Bluetooth sound, the built-in buttons, sticks and touchscreen and a real mouse and keyboard (virtual ones were used), and Remote Play. [What was tested](docs/GUIDE.md#what-was-tested)
 
 ## Installation
 

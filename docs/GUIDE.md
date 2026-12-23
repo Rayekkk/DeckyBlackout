@@ -16,7 +16,7 @@ Everything is in one panel in the Quick Access Menu.
 - **Black screen** covers everything Steam shows, also a running game. The game is not paused, and its sound goes on. The switch acts at once. The line under it says what is on the screen now and how to turn the black off.
 - **Strength** is how much of the picture is taken away, from 20% to 100%. 100% is fully black; less only darkens the picture, and a game less than Steam's own screens: at 60%, white (255) becomes 170 in a game and 102 in Steam.
 
-The Quick Access Menu and Steam's menu open above the black, so there is always a way to turn it off. The black comes back after Steam or Decky restarts, unless it turned on by itself.
+The Quick Access Menu and Steam's menu open above the black, so there is always a way to turn it off. The black comes back after Steam or Decky restarts. One that turned on by itself comes back only when Steam alone restarts.
 
 When Steam asks for its PIN, the black goes away within a second, because nothing opens above that screen. It comes back after the PIN, unless it turned on by itself.
 
@@ -67,7 +67,7 @@ The last row of the panel: the version, the license, Rayek's store and [updates]
 | "Sound problem" · "The list of muted devices could not be saved. …" | Make free space on the disk. The sound that was muted is back on, and nothing new is muted until the list is saved |
 | "Sound problem" with another text | PipeWire did not answer. The plugin tries again every few seconds |
 | "The change could not be saved: …" | Make free space and try again. **Black screen** works until the next restart, the other options go back |
-| "The plugin's backend is not answering." or "Settings unavailable" | Restart Decky. **Black screen** works meanwhile, the other options do not |
+| "The plugin's backend is not answering." or "Settings unavailable" | Restart Decky. **Black screen** works meanwhile, the other options do not. **Updates** stays at the bottom of the panel while the black is off |
 
 **Reporting a problem:** [open an issue](https://github.com/Rayekkk/DeckyBlackout/issues) with your device, SteamOS version, plugin version and the newest file from `~/homebrew/logs/DeckyBlackout/`.
 
@@ -83,7 +83,7 @@ Opening **About** turns the black off: its lists and questions and Decky's insta
 
 ## What was tested
 
-On a Legion Go 2 with Decky 4.0.0. Buttons, the mouse, the keyboard and the extra sound devices were virtual ones, made by software.
+On a Legion Go 2 with Decky 4.0.0. Buttons, sticks, touch, the mouse, the keyboard and the extra sound devices were virtual ones, made by software.
 
 On SteamOS 3.9.10:
 
@@ -93,7 +93,7 @@ On SteamOS 3.9.10:
 - Desktop Mode and back with the black on: the black came back about 4 seconds after Steam's screen did. In Desktop Mode nothing is black, and the muted sound came back after about 30 seconds.
 - The black came back after Steam and Decky restarted. With the backend stopped, it still turned on and off.
 - Muting, with virtual outputs and a virtual microphone: switching to another output, an output that disappears and returns, what was muted before, and the backend killed. The sound was back every time.
-- PipeWire restarting under the black, five times: the output stayed muted and got its sound back later. When PipeWire restarts within about a second after the muting, the sound is on again and stays on until the next black.
+- PipeWire restarting under the black, five times: the output stayed muted and got its sound back later.
 - Sleep and waking up, in Steam and with Hades running, 20 seconds each: the black and the muting stayed. With **When the console wakes up** the black was gone and the sound back 0.1 s after waking up.
 - Two real console restarts under the black with the output muted: the sound was back after each. The black returned only with **Return after a console restart**.
 - Nothing pressed for a minute, with the black and without it: the backend used no measurable processor time and 8 MB of memory.
@@ -105,7 +105,7 @@ On SteamOS 3.9.8, not repeated since:
 - The automatic black goes away with touch, the left stick and the Quick Access button. In a game nothing happened in 140 seconds without input.
 - Muting while the output changes to the headphone port and back.
 
-Not checked: other handhelds and ARM devices, the light of the panel itself, the built-in buttons and sticks under a finger, a real mouse and keyboard, real headphones, HDMI and Bluetooth sound, Remote Play, the PIN screen after real sleep, and the update from a real release.
+Not checked: other handhelds and ARM devices, the light of the panel itself, the built-in buttons, sticks and touchscreen under a finger, PipeWire restarting within a second after the muting, a real mouse and keyboard, real headphones, HDMI and Bluetooth sound, Remote Play, the PIN screen after real sleep, and the update from a real release.
 
 ## How it works
 
