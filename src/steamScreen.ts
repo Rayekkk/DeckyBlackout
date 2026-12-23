@@ -36,6 +36,9 @@ const SYSTEM_BUTTONS = [27, 28];
 /** How often it is looked whether a menu of Steam is open above the black, and how long after it a touch is still taken
  *  for the one that closed it: Steam may close the menu before the touch arrives at the black. */
 const MENU_MS = 250, MENU_CLOSED_MS = 700;
+const TOUCH_EVENTS = ["touchstart", "touchmove", "touchend"] as const;
+/** A finger that moved further than this swiped; a long press or a resting thumb always moves a little. */
+const SWIPE_PX = 40;
 
 /** What was used under the black. button: an ordinary one, pressed and let go. system: Steam or Quick Access. tap: a touch
  *  or click meant for the black. touch: one that may have been meant for a menu above it. */
@@ -97,6 +100,9 @@ export class SteamScreen {
   private late?: ReturnType<typeof setTimeout>;
   /** The touch on the black began with no menu open or just closed. One may still open under the finger: a swipe. */
   private tapped = false;
+  /** Where the fingers on the black came down, and whether one of them swiped. */
+  private readonly fingers = new Map<number, Touch>();
+  private swiped = false;
   private menuAt = -Infinity;
   private menus?: ReturnType<typeof setInterval>;
 
@@ -139,9 +145,12 @@ export class SteamScreen {
       this.view = view;
       view.document.getElementById(ID)?.remove();  // left by a plugin that could not clean up
       this.element.id = ID;
-      // a click is a touch that ended: nothing of it is left for what is under the black
-      this.element.addEventListener("click", () => attempt(() => this.onInput(this.tapped && this.noMenu() ? "tap" : "touch")));
-      this.element.addEventListener("pointerdown", () => { this.tapped = this.noMenu(); });
+      for (const name of TOUCH_EVENTS) this.element.addEventListener(name, this.touch);
+      // the menu of a long press would take the end of the touch away
+      this.element.addEventListener("contextmenu", event => event.preventDefault());
+      // the mouse: a click is its last event, nothing is left for what is under the black
+      this.element.addEventListener("mousedown", () => { this.tapped = this.noMenu(); });
+      this.element.addEventListener("click", this.used);
       this.noMenu();
       this.menus = setInterval(this.noMenu, MENU_MS);
       view.document.body.appendChild(this.element);
@@ -150,7 +159,7 @@ export class SteamScreen {
     }
     Object.assign(this.element!.style, {
       position: "fixed", inset: "0", zIndex: "2147483000", background: "#000",
-      opacity: String(strength / 100), pointerEvents: this.keepControls ? "none" : "auto",
+      opacity: String(strength / 100), touchAction: "none", pointerEvents: this.keepControls ? "none" : "auto",
     });
   }
 
@@ -166,6 +175,32 @@ export class SteamScreen {
     for (const name of BUTTON_EVENTS) attempt(() => view?.removeEventListener(name, this.swallow, true));
     element?.remove();
   }
+
+  private used = () => { attempt(() => this.onInput(this.tapped && this.noMenu() ? "tap" : "touch")); };
+
+  /** A click comes only after a short touch of one finger, so the end of the last finger counts instead. */
+  private touch = (event: TouchEvent) => {
+    if (event.currentTarget !== this.element) return;  // a finger still on a black that is gone
+    const changed = Array.from(event.changedTouches), on = event.targetTouches.length;
+    if (event.type === "touchstart") {
+      if (on === changed.length) {
+        this.fingers.clear();
+        this.swiped = false;
+        this.tapped = true;
+      }
+      for (const finger of changed) this.fingers.set(finger.identifier, finger);
+      if (!this.noMenu()) this.tapped = false;
+    } else if (event.type === "touchmove") {
+      if (event.cancelable) event.preventDefault();  // else the browser takes it for scrolling, and the end cannot be prevented
+      for (const { identifier, clientX, clientY } of changed) {
+        const from = this.fingers.get(identifier);
+        if (from && Math.hypot(clientX - from.clientX, clientY - from.clientY) > SWIPE_PX) this.swiped = true;
+      }
+    } else if (!on && event.cancelable) {
+      event.preventDefault();  // else a click follows, and it would go to what is under the black
+      if (!this.swiped) this.used();
+    }
+  };
 
   /** No menu of Steam is open above the black, nor was a moment ago; false when this Steam does not say. */
   private noMenu = () => {

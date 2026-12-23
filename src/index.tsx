@@ -23,7 +23,7 @@ const summary = (view: View) => {
   const strength = state?.strength ?? MAX_STRENGTH;
   return `${strength === MAX_STRENGTH ? "The screen is black." : `The picture is ${strength}% darker.`} `
     + (auto || (state?.exit_on_button && state.exit_on_touch) ? "Any button or touch turns it off." : state?.exit_on_button ? "Any button turns it off."
-      : state?.exit_on_touch ? "A touch turns it off." : "Open this menu to turn it off.");
+      : state?.exit_on_touch ?? true ? "A touch turns it off." : "Open this menu to turn it off.");
 };
 
 /** Why the screen is not black although it should be; null when there is nothing to warn about. */
@@ -100,7 +100,7 @@ const Content: FC<{ blackout: Blackout; updates: UpdateController }> = ({ blacko
       </PanelSection>
       <PanelSection title="Turn off">
         {option("exit_on_button", "With any button", "Any button but Steam and Quick Access, which open their menus.")}
-        {option("exit_on_touch", "With a touch", "A tap on the black. One that closes a menu does not count.")}
+        {option("exit_on_touch", "With a touch", "When you lift the last finger. A swipe, or a tap that closes a menu, does not count.")}
         {option("exit_on_wake", "When the console wakes up", "After sleep the screen is back to normal.")}
       </PanelSection>
       <PanelSection title="Sound">

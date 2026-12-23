@@ -42,7 +42,21 @@ function fakeSteam({ game = false, store = true } = {}) {
   steam.release = button => steam.press(button, 'vgp_onbuttonup');
   steam.move = (type, over = {}) => { for (const [name, fn] of [...listeners]) if (name === type) fn({ type, ...over }); };
   /** A finger on the black and off it again; `between` happens while it is down. */
-  steam.tap = between => { const black = steam.black(); black.onpointerdown?.(); between?.(); black.onclick(); };
+  steam.touch = (black = steam.black()) => {
+    const on = new Map();
+    const send = (type, id, cancelable = true) => {
+      const event = { type, cancelable, currentTarget: black, changedTouches: [{ identifier: id, ...on.get(id) }], prevented: false,
+        preventDefault() { this.prevented = true; } };
+      if (type === 'touchend') on.delete(id);
+      black[`on${type}`]({ ...event, targetTouches: [...on.keys()], preventDefault: () => { event.prevented = true; } });
+      return event.prevented;
+    };
+    return { down(id = 0, clientX = 100, clientY = 100) { on.set(id, { clientX, clientY }); send('touchstart', id); },
+      move(id, clientX, clientY = 100) { on.set(id, { clientX, clientY }); return send('touchmove', id); },
+      up: (id = 0, cancelable) => send('touchend', id, cancelable) };
+  };
+  steam.tap = between => { const finger = steam.touch(); finger.down(); between?.(); return finger.up(); };
+  steam.click = between => { const black = steam.black(); black.onmousedown(); between?.(); black.onclick(); };
   steam.inputs = new Set();
   steam.message = (code, down) => { for (const fn of [...steam.inputs]) fn(0, code, down); };
   steam.globals = { SteamClient: { Input: { RegisterForControllerInputMessages: fn => { steam.inputs.add(fn); return { unregister: () => steam.inputs.delete(fn) }; } } },
@@ -337,6 +351,70 @@ test('a touch turns the black off when it ends, and nothing under the black gets
   }
 });
 
+test('a long touch, several fingers and a mouse end the black too, a swipe does not', async () => {
+  for (const auto of [false, true]) {
+    const steam = fakeSteam();
+    const { h, blackout } = await start(steam, { on: true, auto, exit_on_touch: true });
+    const again = () => { assert.equal(steam.black(), undefined); blackout.turn(true); h.advance(1000); };
+    h.advance(1000);
+    assert.equal(steam.black().style.touchAction, 'none');
+    assert.equal(steam.tap(() => h.advance(3000)), true);  // prevented: no late click for what is under the black
+    if (auto) { assert.equal(steam.black(), undefined); continue; }
+    again();
+    steam.click(() => h.advance(3000));
+    again();
+    let hand = steam.touch();  // a thumb that rests, and moves a little, while another finger taps twice
+    hand.down(0);
+    assert.equal(hand.move(0, 125), true);  // prevented, or its end could not be
+    for (const id of [1, 2]) { hand.down(id, 500); assert.equal(hand.up(id), false); assert.ok(steam.black()); }
+    hand.up(0);
+    again();
+    hand = steam.touch();
+    hand.down(0); hand.move(0, 100, 160); hand.move(0, 100, 100);
+    assert.equal(hand.up(0), true);
+    assert.ok(steam.black(), 'a swipe');
+    hand.down(0); hand.up(0, false);  // cannot be prevented: a click still comes, to the black
+    assert.ok(steam.black());
+    hand.down(0); hand.up(0);
+    again();
+  }
+});
+
+test('a finger left on a black that is gone does not end the next one', async () => {
+  const steam = fakeSteam();
+  const { h, blackout } = await start(steam, { on: true, exit_on_touch: true });
+  h.advance(1000);
+  const finger = steam.touch();
+  finger.down();
+  blackout.turn(false); blackout.turn(true);
+  steam.touch().down();
+  finger.up();
+  assert.ok(steam.black());
+});
+
+test('a menu open under one of several fingers makes the whole touch not count', async () => {
+  const steam = fakeSteam();
+  const { h } = await start(steam, { on: true, exit_on_touch: true });
+  steam.menu = 2;
+  h.advance(300);
+  const hand = steam.touch();
+  hand.down(0);
+  steam.menu = 0;
+  h.advance(1000);
+  hand.down(1); hand.up(1); hand.up(0);
+  assert.ok(steam.black());
+  steam.tap();
+  assert.equal(steam.black(), undefined);
+});
+
+test('a long press opens no menu of its own', async () => {
+  const steam = fakeSteam();
+  await start(steam, { on: true });
+  let prevented = false;
+  steam.black().oncontextmenu({ preventDefault: () => { prevented = true; } });
+  assert.ok(prevented);
+});
+
 test('without the option a touch changes nothing, also beside the one for buttons', async () => {
   const steam = fakeSteam();
   const { h, panel } = await start(steam, { on: true, exit_on_button: true });
@@ -497,6 +575,24 @@ test('an automatic black ends when a game starts; one turned on by hand stays', 
     await pass(h, 4);
     assert.equal(!!steam.black(), !auto);
     if (!auto) { steam.black().onclick(); assert.ok(steam.black()); }
+  }
+});
+
+test('after sleep with a PIN the black comes back only when waking up does not turn it off', async () => {
+  for (const exit_on_wake of [true, false]) {
+    const steam = fakeSteam();
+    let locked = false;
+    steam.globals.securitystore = { IsLockScreenActive: () => locked };
+    const { h } = await start(steam, { on: true, exit_on_wake });
+    locked = true;
+    steam.wake();
+    h.advance(1000);
+    await settle();
+    assert.equal(steam.black(), undefined);
+    locked = false;
+    h.advance(1000);
+    await settle();
+    assert.equal(!!steam.black(), !exit_on_wake);
   }
 });
 
@@ -798,6 +894,7 @@ test('without the settings the panel still offers the update', async () => {
   toggle(panel()).props.onChange(true);
   assert.ok(steam.black());
   assert.equal(check(), undefined);
+  assert.match(toggle(panel()).props.description, /A touch turns it off\./);
   toggle(panel()).props.onChange(false);
   assert.ok(check());
   // the settings are read after all: About has the section
