@@ -245,6 +245,25 @@ fn a_full_disk_says_so_and_changes_nothing() {
 }
 
 #[test]
+fn a_full_disk_does_not_matter_to_a_change_that_saves_nothing() {
+    let folder = Folder::new("full-auto");
+    let plugin = folder.start("a");
+    fault::fail_after_bytes(0, fault::ENOSPC);
+    let [on, off, by_hand] = [(true, true), (false, false), (true, false)]
+        .map(|(on, auto)| plugin.call("set_on", vec![json!(on), json!(auto)]).unwrap());
+    fault::clear();
+    assert_eq!(
+        (&on["ok"], &on["state"]["on"]),
+        (&json!(true), &json!(true))
+    );
+    assert_eq!(
+        (&off["ok"], &off["state"]["on"]),
+        (&json!(true), &json!(false))
+    );
+    assert_eq!(by_hand["ok"], false);
+}
+
+#[test]
 fn what_a_later_version_keeps_in_the_file_stays() {
     let folder = Folder::new("later");
     std::fs::create_dir_all(&folder.0).unwrap();
@@ -517,6 +536,7 @@ fn a_saved_strength_out_of_range_becomes_full_black() {
 fn an_automatic_black_is_shown_but_not_saved() {
     let folder = Folder::new("auto");
     let plugin = folder.start("a");
+    plugin.call("set_strength", vec![json!(50)]).unwrap(); // the file is there
     let on = |auto| plugin.call("set_on", vec![json!(true), auto]).unwrap()["state"].clone();
     let file = || read_json(&folder.file(), json!({}), &Json::default()).unwrap();
     let shown = on(json!(true));

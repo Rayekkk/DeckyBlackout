@@ -101,17 +101,23 @@ impl<P: Pactl> Blackout<P> {
     /// Saves the state after `change`, then keeps it: a failed save changes nothing.
     fn apply(&self, change: impl FnOnce(&mut State) -> Result<(), Error>) -> Result<Value, Error> {
         let mut next = self.state.borrow().clone();
+        let saved = next.saved();
         change(&mut next)?;
-        write_json(&self.path, &next.saved(), &Json::default()).map_err(|e| match e.errno() {
-            Some(code) => {
-                warn!("settings not saved: {}", e.shown());
-                Error::refusal(format!(
-                    "The change could not be saved: {}.",
-                    dk::strerror(code)
-                ))
-            }
-            None => e,
-        })?;
+        // the automatic black changes nothing in the file: a full disk does not matter to it
+        if next.saved() != saved {
+            write_json(&self.path, &next.saved(), &Json::default()).map_err(|e| {
+                match e.errno() {
+                    Some(code) => {
+                        warn!("settings not saved: {}", e.shown());
+                        Error::refusal(format!(
+                            "The change could not be saved: {}.",
+                            dk::strerror(code)
+                        ))
+                    }
+                    None => e,
+                }
+            })?;
+        }
         *self.state.borrow_mut() = next;
         // Another caller than the panel (a tool) may have made the change: the panel reads the state again.
         emit("changed", vec![]);
