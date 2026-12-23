@@ -74,7 +74,7 @@ function fakeSteam({ game = false, store = true } = {}) {
     document: newWindow().document };
   steam.ui = { Router: { get MainRunningApp() { return steam.game ? { appid: 1 } : null; } }, findSP: () => instance.BrowserWindow,
     getGamepadNavigationTrees: () => [{ m_window: instance.BrowserWindow }, {}],
-    Navigation: { CloseSideMenus: () => { steam.closed = (steam.closed ?? 0) + 1; } } };
+    Navigation: { CloseSideMenus: () => { steam.closed = (steam.closed ?? 0) + 1; steam.menu = 0; } } };
   return steam;
 }
 
@@ -481,6 +481,47 @@ test('the touch that turns the black on or closes a menu does not turn it off', 
   assert.equal(h.intervals.filter(t => !t.done && t.ms < 1000).length, 0);
 });
 
+test('a touch or click on the black beside an open menu closes the menu, and the black stays', async () => {
+  for (const exit_on_touch of [true, false]) {
+    for (const menu of [1, 2]) {  // Steam's menu, Quick Access
+      const steam = fakeSteam();
+      const { h, blackout } = await start(steam, { on: true, exit_on_touch });
+      const open = () => { h.advance(1000); steam.menu = menu; h.advance(300); steam.closed = 0; };
+      const swipe = () => { const finger = steam.touch(); finger.down(); finger.move(0, 200); finger.up(); };
+      const beside = () => {  // a thumb that rested on the black before the menu opened
+        steam.menu = 0;
+        h.advance(1000);
+        const hand = steam.touch();
+        hand.down(0);
+        steam.menu = menu;
+        hand.down(1); hand.up(1); hand.up(0);
+      };
+      for (const use of [() => steam.tap(), () => steam.tap(() => h.advance(1000)), () => steam.click(), beside]) {
+        open();
+        use();
+        assert.equal(steam.closed, 1);
+        assert.ok(steam.black());
+      }
+      open();
+      swipe();
+      assert.equal(steam.closed, 0, 'a swipe');
+      steam.menu = 0;
+      h.advance(1000);
+      steam.tap(() => { steam.menu = menu; });
+      assert.equal(steam.closed, 0, 'a menu opened with a button while a finger rests on the black');
+      steam.menu = 0;
+      steam.tap();
+      assert.equal(steam.closed, 0, 'a menu that has just closed');
+      steam.menu = menu;  // the switch in the menu turns the black on, and its click ends on the black
+      blackout.turn(false);
+      blackout.turn(true);
+      steam.black().onclick();
+      assert.equal(steam.closed, 0, 'the touch that turns the black on');
+      assert.ok(steam.black());
+    }
+  }
+});
+
 test('a Steam that does not tell of its menus gets no exit by touch', async () => {
   const steam = fakeSteam();
   steam.instance.MenuStore = undefined;
@@ -510,6 +551,7 @@ test('an automatic black ends with any touch, whatever the option says and also 
     h.advance(300);
     steam.tap();
     assert.equal(blackout.get().on, false);
+    assert.equal(steam.closed, undefined);  // the menu stays
   }
 });
 

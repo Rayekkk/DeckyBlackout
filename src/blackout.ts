@@ -161,6 +161,7 @@ export class Blackout {
   private used(input: Input) {
     const { state } = this.queue.get();
     if (this.auto || (input === "button" && state?.exit_on_button) || (input === "tap" && (state?.exit_on_touch ?? true))) this.leave();
+    else if (input === "menu") closeMenus();
   }
 
   /** Every 2 s and when a game starts or ends: the automatic black, only while no game runs and Steam asks for no PIN. */

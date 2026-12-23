@@ -34,15 +34,16 @@ const LAST_ORDINARY_BUTTON = 26;
 const LATE_MS = 100;
 const SYSTEM_BUTTONS = [27, 28];
 /** How often it is looked whether a menu of Steam is open above the black, and how long after it a touch is still taken
- *  for the one that closed it: Steam may close the menu before the touch arrives at the black. */
+ *  for one meant for that menu. */
 const MENU_MS = 250, MENU_CLOSED_MS = 700;
 const TOUCH_EVENTS = ["touchstart", "touchmove", "touchend"] as const;
 /** A finger that moved further than this swiped; a long press or a resting thumb always moves a little. */
 const SWIPE_PX = 40;
 
 /** What was used under the black. button: an ordinary one, pressed and let go. system: Steam or Quick Access. tap: a touch
- *  or click meant for the black. touch: one that may have been meant for a menu above it. */
-export type Input = "button" | "system" | "tap" | "touch";
+ *  or click meant for the black. menu: one beside an open menu above it, which Steam does not close: it sees only what
+ *  lands on its own screen. touch: one that may have been meant for a menu that opened or closed around it. */
+export type Input = "button" | "system" | "tap" | "menu" | "touch";
 
 let said = "";
 /** Says each problem once, not at every check. */
@@ -98,8 +99,8 @@ export class SteamScreen {
   /** The same from the messages, and the wait for the better source. */
   private messaged?: number;
   private late?: ReturnType<typeof setTimeout>;
-  /** The touch on the black began with no menu open or just closed. One may still open under the finger: a swipe. */
-  private tapped = false;
+  /** What the touch on the black is, as it began. A menu may still open under the finger: a swipe. */
+  private began: Input = "touch";
   /** Where the fingers on the black came down, and whether one of them swiped. */
   private readonly fingers = new Map<number, Touch>();
   private swiped = false;
@@ -149,7 +150,7 @@ export class SteamScreen {
       // the menu of a long press would take the end of the touch away
       this.element.addEventListener("contextmenu", event => event.preventDefault());
       // the mouse: a click is its last event, nothing is left for what is under the black
-      this.element.addEventListener("mousedown", () => { this.tapped = this.noMenu(); });
+      this.element.addEventListener("mousedown", () => { this.began = this.begin(); });
       this.element.addEventListener("click", this.used);
       this.noMenu();
       this.menus = setInterval(this.noMenu, MENU_MS);
@@ -171,12 +172,14 @@ export class SteamScreen {
     this.messages = this.messaged = undefined;
     clearTimeout(this.late);
     clearInterval(this.menus);
-    this.tapped = false;
+    this.began = "touch";
     for (const name of BUTTON_EVENTS) attempt(() => view?.removeEventListener(name, this.swallow, true));
     element?.remove();
   }
 
-  private used = () => { attempt(() => this.onInput(this.tapped && this.noMenu() ? "tap" : "touch")); };
+  private begin = (): Input => this.noMenu() ? "tap" : openMenu() ? "menu" : "touch";
+
+  private used = () => { attempt(() => this.onInput(this.began === "tap" && !this.noMenu() ? "touch" : this.began)); };
 
   /** A click comes only after a short touch of one finger, so the end of the last finger counts instead. */
   private touch = (event: TouchEvent) => {
@@ -189,10 +192,11 @@ export class SteamScreen {
       if (on === changed.length) {
         this.fingers.clear();
         this.swiped = false;
-        this.tapped = true;
+        this.began = "tap";
       }
       for (const finger of changed) this.fingers.set(finger.identifier, finger);
-      if (!this.noMenu()) this.tapped = false;
+      const now = this.begin();
+      if (now !== "tap") this.began = now;
     } else if (event.type === "touchmove") {
       if (event.cancelable) event.preventDefault();  // else the browser takes it for scrolling, and the end cannot be prevented
       for (const { identifier, clientX, clientY } of changed) {
