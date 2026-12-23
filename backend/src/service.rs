@@ -84,11 +84,14 @@ impl<P: Pactl> Blackout<P> {
         );
     }
 
+    /// What settings.json holds, with what only the memory knows kept as it is.
     fn load(&self) -> Result<State, Error> {
         let mut state = restore(&self.path, self.boot.clone())?;
         let known = self.state.borrow();
         state.version.clone_from(&known.version);
         state.home.clone_from(&known.home);
+        state.report = known.report;
+        state.sound_error = known.sound_error;
         Ok(state)
     }
 

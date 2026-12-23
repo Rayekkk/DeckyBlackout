@@ -308,6 +308,29 @@ fn settings_that_cannot_be_read_are_kept_and_used_once_they_can_be() {
     }
 }
 
+#[test]
+fn what_the_screen_shows_is_still_known_once_the_settings_can_be_read() {
+    let folder = Folder::new("reread");
+    std::fs::create_dir_all(folder.file()).unwrap(); // a folder cannot be read, also as root
+    let blackout = folder.blackout("a");
+    std::fs::remove_dir(folder.file()).unwrap();
+    std::fs::write(folder.file(), r#"{"mute_sound": true}"#).unwrap();
+    blackout.state.borrow_mut().sound_error = Some("no answer");
+    let ready = Ready::new();
+    ready.set();
+    let plugin = plugin(blackout.clone(), ready);
+    // the panel's side reports before it saves, and repeats the report only after 10 s
+    plugin
+        .call("report_screen", vec![json!("covered")])
+        .unwrap();
+    let answer = plugin.call("set_on", vec![json!(true)]).unwrap();
+    assert_eq!(
+        (&answer["state"]["screen"], &answer["state"]["sound_error"]),
+        (&json!("covered"), &json!("no answer"))
+    );
+    assert!(blackout.state.borrow().wanted(Instant::now()).sound);
+}
+
 #[cfg(unix)]
 #[test]
 fn a_settings_file_closed_to_the_user_is_not_replaced() {

@@ -52,7 +52,7 @@ pub struct State {
     /// For the panel's About page: what is installed, and the home folder it shortens to ~.
     pub version: String,
     pub home: String,
-    report: Option<(&'static str, Instant)>,
+    pub report: Option<(&'static str, Instant)>,
     /// Why the sound is not as it should be.
     pub sound_error: Option<&'static str>,
     /// What else settings.json has, as from a later version: written back as it is.
