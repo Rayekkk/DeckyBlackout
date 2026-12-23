@@ -18,7 +18,7 @@ Everything is in one panel in the Quick Access Menu.
 
 The Quick Access Menu and Steam's menu open above the black, so there is always a way to turn it off. The black comes back after Steam or Decky restarts. One that turned on by itself comes back only when Steam alone restarts.
 
-When Steam asks for its PIN, the black goes away within a second, because nothing opens above that screen. It comes back after the PIN, unless it turned on by itself.
+When Steam asks for its PIN, the black goes away within a second, because nothing opens above that screen. It comes back after the PIN, unless it turned on by itself or waking the console up [turned it off](#turn-off).
 
 A game under the black still uses the battery and the graphics chip.
 
@@ -27,14 +27,14 @@ A game under the black still uses the battery and the graphics chip.
 - **Turn on when not used** turns the screen black when nothing has been pressed or touched for a while. It is off by default, and it only works while no game runs. The time starts again when a game ends and when the console wakes up.
 - **After** is that time, from 1 to 60 minutes. It is 5 minutes by default.
 
-Any button or touch turns this black off, whatever the switches below say. So do starting a game and waking the console up. What you press or touch does nothing else. With a mouse, click: moving it or typing on a keyboard does not turn the black off.
+Any button or touch but a swipe turns this black off, whatever the switches below say. So do starting a game and waking the console up. What you press or touch does nothing else. With a mouse, click: moving it or typing on a keyboard does not turn the black off.
 
 Two things to know: a video you watch in Steam without touching the console is covered too, and moving only the right stick does not count as using the console, because Steam does not report it.
 
 ### Turn off
 
 - **With any button**: every button turns the black off when you let it go, and neither the game nor Steam gets the press. The Steam and Quick Access buttons open their menus as usual.
-- **With a touch**: a tap on the black turns it off when you lift the finger, and neither the game nor Steam gets the tap. A click with a mouse counts too. The tap that closes the Quick Access Menu or Steam's menu does not count, nor does one right after a menu closed, or a swipe that opens a menu.
+- **With a touch**: a touch of the black, short or long, turns it off when you lift the last finger, and neither the game nor Steam gets it. A click with a mouse counts too. A swipe does not count, nor does the tap that closes the Quick Access Menu or Steam's menu, or one right after a menu closed.
 - **When the console wakes up**: after sleep the screen is back to normal. Turn it off to keep a black you turned on yourself.
 
 **With any button** is off by default, the other two are on. **Black screen** in the panel always works.
