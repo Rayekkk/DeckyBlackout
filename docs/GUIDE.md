@@ -27,13 +27,13 @@ A game under the black still uses the battery and the graphics chip.
 - **Turn on when not used** turns the screen black when nothing has been pressed or touched for a while. It is off by default, and it only works while no game runs. The time starts again when a game ends and when the console wakes up.
 - **After** is that time, from 1 to 60 minutes. It is 5 minutes by default.
 
-Any button or touch but a swipe turns this black off, whatever the switches below say. So do starting a game and waking the console up. What you press or touch does nothing else. With a mouse, click: moving it or typing on a keyboard does not turn the black off.
+Any button or touch but a swipe turns this black off, whatever the switches below say. So do starting a game and waking the console up. What you press or touch does nothing else, except that the Steam and Quick Access buttons also open their menus. With a mouse, click: moving it or typing on a keyboard does not turn the black off.
 
 Two things to know: a video you watch in Steam without touching the console is covered too, and moving only the right stick does not count as using the console, because Steam does not report it.
 
 ### Turn off
 
-- **With any button**: every button turns the black off when you let it go, and neither the game nor Steam gets the press. The Steam and Quick Access buttons open their menus as usual.
+- **With any button**: any button but Steam and Quick Access turns the black off when you let it go, and neither the game nor Steam gets the press. Those two open their menus as usual, and the black stays.
 - **With a touch**: a touch of the black, short or long, turns it off when you lift the last finger, and neither the game nor Steam gets it. A click with a mouse counts too. A swipe does not count, nor does the tap that closes the Quick Access Menu or Steam's menu, or one right after a menu closed.
 - **When the console wakes up**: after sleep the screen is back to normal. Turn it off to keep a black you turned on yourself.
 
@@ -47,7 +47,7 @@ What was muted before stays muted. If you turn the sound back on under the black
 
 ### Behavior
 
-- **Keep controls active**: touch and buttons still reach the game or Steam under the black. Without it they are blocked, also when the picture is only darker, so nothing is pressed by accident. It does not work together with **With any button** or **With a touch**, because the same press cannot play the game and turn the black off.
+- **Keep controls active**: touch and buttons still reach the game or Steam under a black you turned on yourself. One that [turned on by itself](#automatic) always blocks them, because any press turns it off. Without this option they are blocked, also when the picture is only darker, so nothing is pressed by accident. It does not work together with **With any button** or **With a touch**, because the same press cannot play the game and turn the black off.
 - **Return after a console restart**: the black also comes back after the whole console restarts. It is off by default, because a black screen after switching the console on looks like a fault.
 
 ### About
@@ -65,10 +65,10 @@ The last row of the panel: the version, the license, Rayek's store and [updates]
 | "Does not turn on by itself" | This version of Steam does not report when the console is used. Turn the black on yourself |
 | The screen turned black during a video | Raise **After**, or turn off **Turn on when not used** |
 | **Keep controls active** is greyed out | Turn off **With any button** and **With a touch** first |
-| "Sound problem" · "The list of muted devices could not be saved. …" | Make free space on the disk. The sound that was muted is back on, and nothing new is muted until the list is saved |
+| "Sound problem" · "The list of muted devices could not be saved. …" | Make free space on the disk. Until the list is saved, nothing new is muted. What is already muted gets its sound back when the black ends |
 | "Sound problem" with another text | PipeWire did not answer. The plugin tries again every few seconds |
 | "The change could not be saved: …" | Make free space and try again. **Black screen** works until the next restart, the other options go back |
-| "Settings could not be read. The existing file was kept." | The plugin may not read `~/homebrew/settings/DeckyBlackout/settings.json`, for example because it belongs to another user. The panel shows the defaults and saves nothing until the file can be read. **Black screen** works meanwhile |
+| "Settings could not be read. The existing file was kept." | Your user may not read `~/homebrew/settings/DeckyBlackout/settings.json`. Make it readable again and restart Decky. Until then the panel shows the defaults and saves nothing, but **Black screen** works |
 | "The plugin's backend is not answering." or "Settings unavailable" | Restart Decky. **Black screen** works meanwhile, the other options do not. With the black off, **Updates** is in the panel or in **About**. If the check fails there too, install the newest ZIP through Decky, as in [Installation](../README.md#from-a-zip-file) |
 
 **Reporting a problem:** [open an issue](https://github.com/Rayekkk/DeckyBlackout/issues) with your device, SteamOS version, plugin version and the newest file from `~/homebrew/logs/DeckyBlackout/`.
@@ -137,10 +137,10 @@ npm run check          # all of the above
 
 Install the result through Decky's **Install Plugin from ZIP**. Steam and PipeWire are stand-ins in the tests, so a change to the black or the sound still needs a check on a handheld.
 
+The code shared with my other Decky plugins comes from [DeckyKit-RS](https://github.com/Rayekkk/DeckyKit-RS) at one tag, named in `package.json` and `backend/Cargo.toml`.
+
 ## Credits
 
 - [Decky Loader](https://decky.xyz) and [@decky/ui](https://github.com/SteamDeckHomebrew/decky-frontend-lib) - the plugin loader and the interface library
-- [DeckyKit-RS](https://github.com/Rayekkk/DeckyKit-RS) - the shared backend code, panel parts and updater of my plugins
-- DeckyReloaded contributors - the original of `main.py`
 
 Component licenses are listed in [NOTICE](../NOTICE).

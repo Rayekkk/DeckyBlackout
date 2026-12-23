@@ -24,7 +24,7 @@
 
 | Feature | What you can do |
 |---|---|
-| **[Black screen](docs/GUIDE.md#screen)** | Cover Steam and a running game at once. The black comes back after Steam or Decky restarts |
+| **[Black screen](docs/GUIDE.md#screen)** | Cover Steam and a running game at once. A black you turned on yourself comes back after Steam or Decky restarts |
 | **[Strength](docs/GUIDE.md#screen)** | Choose full black, or only a darker picture |
 | **[Automatic](docs/GUIDE.md#automatic)** | Let the screen turn black after 1 to 60 minutes without input. It never does so while a game runs |
 | **[Turn off](docs/GUIDE.md#turn-off)** | Choose what else turns the black off: a touch and waking the console up, both on from the start, or any button |
@@ -45,7 +45,7 @@ When the black cannot cover a game, the panel says so and why.
 | **Plugin loader** | [Decky Loader](https://decky.xyz), tested on 4.0.0 |
 | **Extra packages** | None |
 
-Not checked yet: other handhelds (AYANEO 3, Odin 3 and other ARM devices), real headphones, HDMI and Bluetooth sound, the built-in buttons, sticks and touchscreen and a real mouse and keyboard (virtual ones were used), and Remote Play. [What was tested](docs/GUIDE.md#what-was-tested)
+Not checked yet: other handhelds (AYANEO 3, Odin 3 and other ARM devices), whether the OLED panel gives off no light at all, real headphones, HDMI and Bluetooth sound, the built-in buttons, sticks and touchscreen and a real mouse and keyboard (virtual ones were used), Remote Play, the PIN screen after real sleep, and an update from a real release. [The full list](docs/GUIDE.md#what-was-tested)
 
 ## Installation
 
