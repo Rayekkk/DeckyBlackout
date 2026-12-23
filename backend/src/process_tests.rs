@@ -30,7 +30,7 @@ case "$*" in
   -f*) ;;
   "set-sink-mute card 1") echo true > sink ;;
   "set-sink-mute card 0") echo false > sink ;;
-  subscribe) while echo "Event 'change' on sink #1"; do sleep 0.1; done ;;
+  subscribe) [ ! -e quiet ] || exec sleep 60; while echo "Event 'change' on sink #1"; do sleep 0.1; done ;;
   *) exit 1 ;;
 esac
 "#;
@@ -270,6 +270,31 @@ fn the_guard_gives_the_sound_back_when_the_backend_is_gone() {
     assert!(console.muted() && guard.try_wait().unwrap().is_none());
     drop(guard.stdin.take());
     assert!(guard.wait().unwrap().success());
+    assert!(!console.muted());
+}
+
+#[test]
+fn the_watch_and_the_guard_stay_as_long_as_the_mute() {
+    let console = Console::new("helpers");
+    // no events, so nothing makes the backend start them again
+    std::fs::write(console.0.join("bin/quiet"), "").unwrap();
+    let backend = RefCell::new(black(&console));
+    // the guard ends at once here (the test program does not know its argument), but ps lists it until it is dropped
+    let helpers = || {
+        let mut backend = backend.borrow_mut();
+        // an idle backend clears a killed process from the list only when something wakes it
+        backend.call("get_state", json!([]));
+        let ps = Command::new("ps")
+            .args(["-o", "pid=", "--ppid", &backend.child.id().to_string()])
+            .output()
+            .unwrap();
+        String::from_utf8(ps.stdout).unwrap().lines().count()
+    };
+    // long enough for the pactl that muted to end, and shorter than CHECK
+    std::thread::sleep(Duration::from_secs(1));
+    assert_eq!(helpers(), 2);
+    backend.borrow_mut().call("set_on", json!([false]));
+    console.until("still there", || helpers() == 0);
     assert!(!console.muted());
 }
 
