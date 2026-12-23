@@ -33,9 +33,13 @@ const BUTTON_EVENTS = ["vgp_onbuttondown", "vgp_onbuttonup"];
 const LAST_ORDINARY_BUTTON = 26;
 const LATE_MS = 100;
 const SYSTEM_BUTTONS = [27, 28];
+/** How often it is looked whether a menu of Steam is open above the black, and how long after it a touch is still taken
+ *  for the one that closed it: Steam may close the menu before the touch arrives at the black. */
+const MENU_MS = 250, MENU_CLOSED_MS = 700;
 
-/** What was used under the black. button: an ordinary one, pressed and let go. system: Steam or Quick Access. */
-export type Input = "button" | "system" | "touch";
+/** What was used under the black. button: an ordinary one, pressed and let go. system: Steam or Quick Access. tap: a touch
+ *  or click meant for the black. touch: one that may have been meant for a menu above it. */
+export type Input = "button" | "system" | "tap" | "touch";
 
 let said = "";
 /** Says each problem once, not at every check. */
@@ -51,6 +55,9 @@ const attempt = <T,>(what: () => T): T | undefined => {
 const mainWindow = () => attempt(() => (window as {
   SteamUIStore?: { WindowStore?: { GamepadUIMainWindowInstance?: MainWindow } };
 }).SteamUIStore?.WindowStore?.GamepadUIMainWindowInstance);
+
+/** Steam's own menu or the Quick Access Menu; 0 is none, undefined when this Steam does not say. */
+const openMenu = () => attempt(() => mainWindow()?.MenuStore?.GetOpenSideMenu?.());
 
 /** Steam's messages of the ordinary controller buttons, in all its windows and with codes of their own; silent while a
  *  game has the controls. Undefined when this Steam has none, else what ends them. */
@@ -88,6 +95,10 @@ export class SteamScreen {
   /** The same from the messages, and the wait for the better source. */
   private messaged?: number;
   private late?: ReturnType<typeof setTimeout>;
+  /** The touch on the black began with no menu open or just closed. One may still open under the finger: a swipe. */
+  private tapped = false;
+  private menuAt = -Infinity;
+  private menus?: ReturnType<typeof setInterval>;
 
   /** @param onInput something was used under the black, while it takes the controls */
   constructor(private readonly onInput: (input: Input) => void) {}
@@ -129,7 +140,10 @@ export class SteamScreen {
       view.document.getElementById(ID)?.remove();  // left by a plugin that could not clean up
       this.element.id = ID;
       // a click is a touch that ended: nothing of it is left for what is under the black
-      this.element.addEventListener("click", () => attempt(() => this.onInput("touch")));
+      this.element.addEventListener("click", () => attempt(() => this.onInput(this.tapped && this.noMenu() ? "tap" : "touch")));
+      this.element.addEventListener("pointerdown", () => { this.tapped = this.noMenu(); });
+      this.noMenu();
+      this.menus = setInterval(this.noMenu, MENU_MS);
       view.document.body.appendChild(this.element);
       for (const name of BUTTON_EVENTS) view.addEventListener(name, this.swallow, true);
       this.messages = onControllerButton(this.message);
@@ -147,9 +161,18 @@ export class SteamScreen {
     this.messages?.();
     this.messages = this.messaged = undefined;
     clearTimeout(this.late);
+    clearInterval(this.menus);
+    this.tapped = false;
     for (const name of BUTTON_EVENTS) attempt(() => view?.removeEventListener(name, this.swallow, true));
     element?.remove();
   }
+
+  /** No menu of Steam is open above the black, nor was a moment ago; false when this Steam does not say. */
+  private noMenu = () => {
+    const menu = openMenu();
+    if (menu) this.menuAt = performance.now();
+    return menu === 0 && performance.now() - this.menuAt > MENU_CLOSED_MS;
+  };
 
   /** A button must not press something in Steam that nobody can see. The Steam and Quick Access buttons come the same way
    *  and must pass: they open the menu that turns the black off. So does any code not known to be an ordinary button. */
@@ -177,7 +200,7 @@ export class SteamScreen {
   private message = (code: number, down: boolean) => {
     if (this.keepControls) return;
     if (down) {
-      this.messaged = attempt(() => mainWindow()?.MenuStore?.GetOpenSideMenu?.()) === 0 ? code : undefined;
+      this.messaged = openMenu() === 0 ? code : undefined;
     } else if (code === this.messaged) {
       this.messaged = undefined;
       // after the event, if there is one

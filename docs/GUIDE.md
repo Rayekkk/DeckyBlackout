@@ -34,9 +34,10 @@ Two things to know: a video you watch in Steam without touching the console is c
 ### Turn off
 
 - **With any button**: every button turns the black off when you let it go, and neither the game nor Steam gets the press. The Steam and Quick Access buttons open their menus as usual.
+- **With a touch**: a tap on the black turns it off when you lift the finger, and neither the game nor Steam gets the tap. A click with a mouse counts too. The tap that closes the Quick Access Menu or Steam's menu does not count, nor does one right after a menu closed, or a swipe that opens a menu.
 - **When the console wakes up**: after sleep the screen is back to normal. Turn it off to keep a black you turned on yourself.
 
-The first is off by default, the second on. **Black screen** in the panel always works.
+**With any button** is off by default, the other two are on. **Black screen** in the panel always works.
 
 ### Sound
 
@@ -46,7 +47,7 @@ What was muted before stays muted. If you turn the sound back on under the black
 
 ### Behavior
 
-- **Keep controls active**: touch and buttons still reach the game or Steam under the black. Without it they are blocked, also when the picture is only darker, so nothing is pressed by accident. It does not work together with **With any button**.
+- **Keep controls active**: touch and buttons still reach the game or Steam under the black. Without it they are blocked, also when the picture is only darker, so nothing is pressed by accident. It does not work together with **With any button** or **With a touch**, because the same press cannot play the game and turn the black off.
 - **Return after a console restart**: the black also comes back after the whole console restarts. It is off by default, because a black screen after switching the console on looks like a fault.
 
 ### About
@@ -63,7 +64,7 @@ The last row of the panel: the version, the license, Rayek's store and [updates]
 | "The game is not covered" · "This version of Steam offers no way to draw over a game." | A Steam update changed what the plugin uses. Only Steam's own screens are covered. Look for a newer version of the plugin |
 | "Does not turn on by itself" | This version of Steam does not report when the console is used. Turn the black on yourself |
 | The screen turned black during a video | Raise **After**, or turn off **Turn on when not used** |
-| **Keep controls active** is greyed out | Turn off **With any button** first |
+| **Keep controls active** is greyed out | Turn off **With any button** and **With a touch** first |
 | "Sound problem" · "The list of muted devices could not be saved. …" | Make free space on the disk. The sound that was muted is back on, and nothing new is muted until the list is saved |
 | "Sound problem" with another text | PipeWire did not answer. The plugin tries again every few seconds |
 | "The change could not be saved: …" | Make free space and try again. **Black screen** works until the next restart, the other options go back |
@@ -105,7 +106,7 @@ On SteamOS 3.9.8, not repeated since:
 - The automatic black goes away with touch, the left stick and the Quick Access button. In a game nothing happened in 140 seconds without input.
 - Muting while the output changes to the headphone port and back.
 
-Not checked: other handhelds and ARM devices, the light of the panel itself, the built-in buttons, sticks and touchscreen under a finger, PipeWire restarting within a second after the muting, a real mouse and keyboard, real headphones, HDMI and Bluetooth sound, Remote Play, the PIN screen after real sleep, and the update from a real release.
+Not checked: other handhelds and ARM devices, the light of the panel itself, the built-in buttons, sticks and touchscreen under a finger, turning a black you turned on yourself off with a touch, PipeWire restarting within a second after the muting, a real mouse and keyboard, real headphones, HDMI and Bluetooth sound, Remote Play, the PIN screen after real sleep, and the update from a real release.
 
 ## How it works
 

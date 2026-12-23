@@ -5,7 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { harness, all, find, findText, settle } = require('./frontend_harness.cjs');
 
-const base = { on: false, strength: 100, keep_controls: false, after_restart: false, exit_on_button: false, exit_on_wake: false,
+const base = { on: false, strength: 100, keep_controls: false, after_restart: false, exit_on_button: false, exit_on_touch: false, exit_on_wake: false,
   mute_sound: false, mute_microphone: false, screen: 'off', sound_error: null,
   auto: false, auto_black: false, auto_minutes: 5, version: '0.1.0', home: '/home/deck' };
 const ok = (over = {}) => ({ ok: true, state: { ...base, ...over } });
@@ -41,6 +41,8 @@ function fakeSteam({ game = false, store = true } = {}) {
   };
   steam.release = button => steam.press(button, 'vgp_onbuttonup');
   steam.move = (type, over = {}) => { for (const [name, fn] of [...listeners]) if (name === type) fn({ type, ...over }); };
+  /** A finger on the black and off it again; `between` happens while it is down. */
+  steam.tap = between => { const black = steam.black(); black.onpointerdown?.(); between?.(); black.onclick(); };
   steam.inputs = new Set();
   steam.message = (code, down) => { for (const fn of [...steam.inputs]) fn(0, code, down); };
   steam.globals = { SteamClient: { Input: { RegisterForControllerInputMessages: fn => { steam.inputs.add(fn); return { unregister: () => steam.inputs.delete(fn) }; } } },
@@ -316,6 +318,101 @@ test('the press that turned the black on does not turn it off, nor do the system
   steam.release(1);
   for (const button of [27, 28]) { steam.press(button); steam.release(button); }
   assert.ok(steam.black());
+});
+
+test('a touch turns the black off when it ends, and nothing under the black gets it', async () => {
+  for (const game of [true, false]) {
+    const steam = fakeSteam({ game });
+    const { blackout, panel, h } = await start(steam, { on: true, exit_on_touch: true });
+    assert.match(toggle(panel()).props.description, /A touch turns it off\./);
+    h.advance(1000);
+    steam.tap(() => {
+      // the finger is still down: Steam and the game stay cut off
+      assert.equal(steam.black().style.pointerEvents, 'auto');
+      assert.equal(steam.counts[2], 1);
+    });
+    assert.equal(steam.black(), undefined);
+    assert.equal(blackout.get().on, false);
+    assert.deepEqual(steam.counts, [0, 0, 0, 0, 0]);
+  }
+});
+
+test('without the option a touch changes nothing, also beside the one for buttons', async () => {
+  const steam = fakeSteam();
+  const { h, panel } = await start(steam, { on: true, exit_on_button: true });
+  assert.match(toggle(panel()).props.description, /Any button turns it off\./);
+  h.advance(1000);
+  steam.tap();
+  assert.ok(steam.black());
+});
+
+test('the touch that turns the black on or closes a menu does not turn it off', async () => {
+  const steam = fakeSteam();
+  const { h, blackout } = await start(steam, { exit_on_touch: true });
+  const stays = why => { assert.ok(steam.black(), why); };
+  steam.menu = 2;  // the switch in the Quick Access Menu
+  blackout.turn(true);
+  steam.black().onclick();
+  stays('its end reaches the black');
+  for (const menu of [1, 2]) {  // Steam's menu, Quick Access
+    steam.menu = menu;
+    h.advance(300);
+    steam.tap();
+    stays(`menu ${menu} open`);
+    steam.tap(() => { steam.menu = 0; });
+    stays(`menu ${menu} closes when the finger lands`);
+    steam.menu = menu;
+    h.advance(300);
+    steam.tap(() => { steam.menu = 0; h.advance(1000); });
+    stays(`menu ${menu} closes and the finger stays`);
+    h.advance(1000);
+    steam.menu = menu;
+    h.advance(300);
+    steam.menu = 0;  // closed before the touch arrives here
+    h.advance(50);
+    steam.tap();
+    stays(`menu ${menu} has just closed`);
+    h.advance(1000);
+  }
+  steam.tap(() => { steam.menu = 2; });
+  stays('a swipe that opens a menu');
+  steam.menu = 0;
+  h.advance(1000);
+  steam.tap();
+  assert.equal(steam.black(), undefined);
+  assert.equal(h.intervals.filter(t => !t.done && t.ms < 1000).length, 0);
+});
+
+test('a Steam that does not tell of its menus gets no exit by touch', async () => {
+  const steam = fakeSteam();
+  steam.instance.MenuStore = undefined;
+  const { h } = await start(steam, { on: true, exit_on_touch: true });
+  h.advance(1000);
+  steam.tap();
+  assert.ok(steam.black());
+});
+
+test('the controls are not kept active while a touch or a button turns the black off', async () => {
+  for (const [over, kept] of [[{ exit_on_touch: true }, false], [{ exit_on_button: true }, false], [{}, true]]) {
+    const steam = fakeSteam({ game: true });
+    const { panel } = await start(steam, { on: true, keep_controls: true, ...over });
+    assert.equal(steam.black().style.pointerEvents, kept ? 'none' : 'auto');
+    assert.deepEqual(steam.counts, kept ? [0, 1, 0, 0, 0] : [0, 0, 1, 0, 0]);
+    const keep = toggle(panel(), 'Keep controls active').props;
+    assert.deepEqual([keep.disabled, keep.checked], [!kept, kept]);
+    assert.match(keep.description, kept ? /still reach the game/ : /Not together with turning off with any button or a touch\./);
+  }
+});
+
+test('an automatic black ends with any touch, whatever the option says and also beside a menu', async () => {
+  for (const exit_on_touch of [true, false]) {
+    const steam = fakeSteam();
+    const { h, blackout } = await start(steam, { on: true, auto: true, exit_on_touch });
+    steam.menu = 2;
+    h.advance(300);
+    steam.tap();
+    assert.equal(blackout.get().on, false);
+  }
 });
 
 test('without the option a button changes nothing', async () => {
@@ -632,7 +729,7 @@ test('every switch and slider reaches the backend, and a refusal is said under i
   panel(); await settle(); h.respond('get_state', ok({ auto_black: true })); await settle();
   const refused = { ok: false, error: 'No space', state: { ...base, auto_black: true } };
   for (const [label, name, on] of [['Turn on when not used', 'auto_black', false], ['With any button', 'exit_on_button', true],
-    ['When the console wakes up', 'exit_on_wake', true], ['Mute sound', 'mute_sound', true], ['Mute microphone', 'mute_microphone', true],
+    ['When the console wakes up', 'exit_on_wake', true], ['With a touch', 'exit_on_touch', true], ['Mute sound', 'mute_sound', true], ['Mute microphone', 'mute_microphone', true],
     ['Keep controls active', 'keep_controls', true], ['Return after a console restart', 'after_restart', true]]) {
     toggle(panel(), label).props.onChange(on);
     assert.equal(toggle(panel(), label).props.checked, on, label);  // at once

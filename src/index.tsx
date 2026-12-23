@@ -22,7 +22,8 @@ const summary = (view: View) => {
   if (!on || status !== "covered") return `${view.canCoverGames ? "Covers everything, also a running game." : "Covers Steam's own screens."} The console keeps working.`;
   const strength = state?.strength ?? MAX_STRENGTH;
   return `${strength === MAX_STRENGTH ? "The screen is black." : `The picture is ${strength}% darker.`} `
-    + (auto ? "Any button or touch turns it off." : state?.exit_on_button ? "Any button turns it off." : "Open this menu to turn it off.");
+    + (auto || (state?.exit_on_button && state.exit_on_touch) ? "Any button or touch turns it off." : state?.exit_on_button ? "Any button turns it off."
+      : state?.exit_on_touch ? "A touch turns it off." : "Open this menu to turn it off.");
 };
 
 /** Why the screen is not black although it should be; null when there is nothing to warn about. */
@@ -99,6 +100,7 @@ const Content: FC<{ blackout: Blackout; updates: UpdateController }> = ({ blacko
       </PanelSection>
       <PanelSection title="Turn off">
         {option("exit_on_button", "With any button", "Any button but Steam and Quick Access, which open their menus.")}
+        {option("exit_on_touch", "With a touch", "A tap on the black. One that closes a menu does not count.")}
         {option("exit_on_wake", "When the console wakes up", "After sleep the screen is back to normal.")}
       </PanelSection>
       <PanelSection title="Sound">
@@ -107,9 +109,9 @@ const Content: FC<{ blackout: Blackout; updates: UpdateController }> = ({ blacko
         {state.sound_error && infoRow(<span style={{ color: colors.warning }}>Sound problem</span>, state.sound_error)}
       </PanelSection>
       <PanelSection title="Behavior">
-        {option("keep_controls", "Keep controls active", state.exit_on_button
-          ? "Not together with turning off with any button."
-          : "Touch and buttons still reach the game or Steam under the black.", state.exit_on_button)}
+        {option("keep_controls", "Keep controls active", state.exit_on_button || state.exit_on_touch
+          ? "Not together with turning off with any button or a touch."
+          : "Touch and buttons still reach the game or Steam under the black.", state.exit_on_button || state.exit_on_touch)}
         {option("after_restart", "Return after a console restart", "After a restart of Steam or Decky the black always returns.")}
       </PanelSection>
       <PanelSection>

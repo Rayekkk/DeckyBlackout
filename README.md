@@ -27,9 +27,9 @@
 | **[Black screen](docs/GUIDE.md#screen)** | Cover Steam and a running game at once. The black comes back after Steam or Decky restarts |
 | **[Strength](docs/GUIDE.md#screen)** | Choose full black, or only a darker picture |
 | **[Automatic](docs/GUIDE.md#automatic)** | Let the screen turn black after 1 to 60 minutes without input. It never does so while a game runs |
-| **[Turn off](docs/GUIDE.md#turn-off)** | Choose what else turns the black off: waking the console up, which is on from the start, or any button |
+| **[Turn off](docs/GUIDE.md#turn-off)** | Choose what else turns the black off: a touch and waking the console up, both on from the start, or any button |
 | **[Sound](docs/GUIDE.md#sound)** | Mute the sound and the microphone while the screen is black. Afterwards they are as they were |
-| **[Behavior](docs/GUIDE.md#behavior)** | Keep touch and buttons working under the black, or bring it back after a console restart |
+| **[Behavior](docs/GUIDE.md#behavior)** | Keep touch and buttons working under the black instead of turning it off, or bring it back after a console restart |
 | **[Updates](docs/GUIDE.md#updates)** | Get new versions through **About → Check for updates** |
 
 When the black cannot cover a game, the panel says so and why.
@@ -64,8 +64,8 @@ Not checked yet: other handhelds (AYANEO 3, Odin 3 and other ARM devices), real 
 
 1. Open the Quick Access Menu, go to Decky and choose **Decky Blackout**.
 2. Turn on **Black screen** and close the menu. The whole screen is black.
-3. Press the Quick Access button: the menu opens above the black. Turn **Black screen** off there.
-4. For a quicker way out, turn on **With any button**.
+3. Tap the screen: the picture is back.
+4. Or press the Quick Access button: the menu opens above the black. Turn **Black screen** off there. **With any button** adds a third way.
 
 ## Common problems
 

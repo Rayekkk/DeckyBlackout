@@ -21,7 +21,7 @@ export const reason = (text?: string, silent = SILENT) =>
   !text || /^(Unknown error$|the plugin's backend stopped)/i.test(text) ? silent : text;
 
 /** The switches the backend keeps (OPTIONS in backend/src/state.rs). */
-export type Option = "keep_controls" | "after_restart" | "exit_on_button" | "exit_on_wake" | "mute_sound" | "mute_microphone"
+export type Option = "keep_controls" | "after_restart" | "exit_on_button" | "exit_on_touch" | "exit_on_wake" | "mute_sound" | "mute_microphone"
   | "auto_black";
 export interface State extends Record<Option, boolean> {
   on: boolean;
@@ -159,7 +159,8 @@ export class Blackout {
   }
 
   private used(input: Input) {
-    if (this.auto || (input === "button" && this.queue.get().state?.exit_on_button)) this.leave();
+    const { state } = this.queue.get();
+    if (this.auto || (input === "button" && state?.exit_on_button) || (input === "tap" && (state?.exit_on_touch ?? true))) this.leave();
   }
 
   /** Every 2 s and when a game starts or ends: the automatic black, only while no game runs and Steam asks for no PIN. */
@@ -209,8 +210,8 @@ export class Blackout {
         if (this.auto) return this.leave();
         this.screen.hide();
       }
-      // a button that turns the black off cannot also play the game under it
-      else this.screen.show(state?.strength ?? 100, !!state?.keep_controls && !state.exit_on_button && !this.auto);
+      // a button or a touch that turns the black off cannot also play the game under it
+      else this.screen.show(state?.strength ?? 100, !!state?.keep_controls && !state.exit_on_button && !state.exit_on_touch && !this.auto);
       this.timer ??= setInterval(this.draw, CHECK_MS);
     } else {
       this.screen.hide();
