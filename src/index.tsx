@@ -113,7 +113,7 @@ const Content: FC<{ blackout: Blackout; updates: UpdateController }> = ({ blacko
         {option("keep_controls", "Keep controls active", state.exit_on_button || state.exit_on_touch
           ? "Not together with turning off with any button or a touch."
           : "Touch and buttons still reach the game or Steam under the black.", state.exit_on_button || state.exit_on_touch)}
-        {option("after_restart", "Return after a console restart", "After a restart of Steam or Decky the black always returns.")}
+        {option("after_restart", "Return after a console restart", "After a restart of Steam or Decky, a black you turned on yourself returns anyway.")}
       </PanelSection>
       <PanelSection>
         <SectionLink title="About" icon={<><circle cx="12" cy="12" r="9" /><path d="M12 11v6m0-10h.01" /></>} focus={left && visible}
