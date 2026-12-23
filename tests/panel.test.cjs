@@ -177,6 +177,7 @@ for (const [what, error] of dead) test(`a dead backend is named in the panel and
   // an option goes back, so nothing of it lasts
   toggle(panel(), 'Mute sound').props.onChange(true);
   await settle();
+  assert.equal(toggle(panel(), 'Mute sound').props.checked, true, 'it moves at once');
   h.fail('set_option', error);
   await settle();
   assert.equal(toggle(panel(), 'Mute sound').props.checked, false);
@@ -1173,4 +1174,13 @@ test('a slider still being moved is saved before the settings are read again', a
   h.respond('set_strength', ok({ strength: 40 }));
   await settle();
   assert.deepEqual(h.calls.slice(before).map(c => c.name).filter(n => n !== 'report_screen'), ['set_strength', 'get_state']);
+});
+
+test('choosing the update channel, whose menu unmounts the panel, leaves About open', async () => {
+  const { h, plugin, panel } = await start(fakeSteam());
+  find(panel(), 'Field', 'About').props.onActivate();
+  find(panel(), 'DropdownItem', 'Update channel').props.onMenuWillOpen(() => {});
+  panel();
+  assert.ok(find(h.remount(plugin.content.props), 'DropdownItem', 'Update channel'));
+  assert.ok(toggle(h.remount(plugin.content.props)), 'opened by the user: the main page');
 });

@@ -138,7 +138,7 @@ export class Blackout {
     void this.queue.write("auto_minutes", () => setAutoMinutes(minutes), { patch: { auto_minutes: minutes }, delayMs: SLIDER_MS });
   }
   setOption(name: Option, on: boolean) {
-    void this.queue.write(name, () => setOption(name, on), { patch: { [name]: on } });
+    return this.queue.write(name, () => setOption(name, on), { patch: { [name]: on } });
   }
 
   /** The panel opened, or the backend's state changed: read it, and save again what could not be saved. */

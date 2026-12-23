@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional terms under GPL section 7: see ADDITIONAL-TERMS.md
 import { callable, definePlugin } from "@decky/api";
-import { PanelSection, PanelSectionRow, SliderField, ToggleField, staticClasses, useQuickAccessVisible } from "@decky/ui";
+import { PanelSection, PanelSectionRow, SliderField, staticClasses, useQuickAccessVisible } from "@decky/ui";
 import { AboutPage, UpdateBanner, UpdateChannel, UpdateCheck, UpdateController, UpdateDownload, UpdateSection } from "@rayek/deckykit/frontend/about";
-import { colors, Icon, infoRow, PageHeader, PageShell, SectionLink, statusPlaceholder } from "@rayek/deckykit/frontend/ui";
+import { colors, Icon, infoRow, PageHeader, PageShell, SectionLink, statusPlaceholder, Switch, useKeptState } from "@rayek/deckykit/frontend/ui";
 import { FC, ReactNode, useEffect, useState } from "react";
 import { Blackout, NAME, Option, reason, SILENT, SILENT_BLACK, View } from "./blackout";
 
@@ -41,7 +41,7 @@ const described = (text: string, refused?: string, silent = SILENT): ReactNode =
 
 const Content: FC<{ blackout: Blackout; updates: UpdateController }> = ({ blackout, updates }) => {
   const [view, setView] = useState(blackout.get());
-  const [about, setAbout] = useState(false);
+  const [about, setAbout] = useKeptState("about", false);
   const [left, setLeft] = useState(false);  // About was just closed: its row takes the D-pad back
   const visible = useQuickAccessVisible();
   useEffect(() => {
@@ -55,7 +55,7 @@ const Content: FC<{ blackout: Blackout; updates: UpdateController }> = ({ blacko
   const error = view.error || (view.slow && SILENT);
   const warning = problem(view);
   const option = (name: Option, label: string, text: string, disabled = false) => <PanelSectionRow>
-    <ToggleField label={label} description={described(text, refused[name])} checked={!!state?.[name] && !disabled} disabled={disabled}
+    <Switch label={label} description={described(text, refused[name])} checked={!!state?.[name] && !disabled} disabled={disabled}
       onChange={on => blackout.setOption(name, on)} />
   </PanelSectionRow>;
   // What About opens (the list of channels, questions, release notes) lies in Steam's main window, under the black.
@@ -74,8 +74,8 @@ const Content: FC<{ blackout: Blackout; updates: UpdateController }> = ({ blacko
     {state && <UpdateBanner controller={updates} onOpen={openAbout} />}
     <PanelSection title="Screen">
       <PanelSectionRow>
-        <ToggleField label="Black screen" description={described(summary(view), refused.on, SILENT_BLACK)} checked={view.on}
-          onChange={on => blackout.turn(on)} />
+        <Switch label="Black screen" description={described(summary(view), refused.on, SILENT_BLACK)} checked={view.on}
+          onChange={async on => blackout.turn(on)} />
       </PanelSectionRow>
       {warning && infoRow(<span style={{ color: colors.warning }}>{warning[0]}</span>, warning[1])}
       {state && <PanelSectionRow>
