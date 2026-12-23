@@ -2,10 +2,12 @@
 // Additional terms under GPL section 7: see ADDITIONAL-TERMS.md
 import { callable, definePlugin } from "@decky/api";
 import { PanelSection, PanelSectionRow, SliderField, ToggleField, staticClasses, useQuickAccessVisible } from "@decky/ui";
-import { AboutPage, UpdateBanner, UpdateChannel, UpdateCheck, UpdateController, UpdateDownload } from "@rayek/deckykit/frontend/about";
+import { AboutPage, UpdateBanner, UpdateChannel, UpdateCheck, UpdateController, UpdateDownload, UpdateSection } from "@rayek/deckykit/frontend/about";
 import { colors, Icon, infoRow, PageHeader, PageShell, SectionLink, statusPlaceholder } from "@rayek/deckykit/frontend/ui";
 import { FC, ReactNode, useEffect, useState } from "react";
 import { Blackout, NAME, Option, reason, SILENT, SILENT_BLACK, View } from "./blackout";
+
+declare const __PLUGIN_VERSION__: string;  // plugin.json's version, put in place by rollup.config.js
 
 const MIN_STRENGTH = 20, MAX_STRENGTH = 100, STRENGTH_STEP = 5;
 
@@ -110,8 +112,12 @@ const Content: FC<{ blackout: Blackout; updates: UpdateController }> = ({ blacko
         <SectionLink title="About" icon={<><circle cx="12" cy="12" r="9" /><path d="M12 11v6m0-10h.01" /></>} focus={left && visible}
           onOpen={openAbout} description={`Version ${state.version} · updates`} />
       </PanelSection>
-    </> : statusPlaceholder({ title: "Options", label: "Settings unavailable", error: error ? reason(error) : null,
-      onRetry: () => void blackout.refresh() })}
+    </> : <>
+      {statusPlaceholder({ title: "Options", label: "Settings unavailable", error: error ? reason(error) : null,
+        onRetry: () => void blackout.refresh() })}
+      {/* A plugin that does not start can still be updated. Not under the black: it would hide the list of channels. */}
+      {error && !view.on && <UpdateSection controller={updates} version={__PLUGIN_VERSION__} />}
+    </>}
   </>;
 };
 

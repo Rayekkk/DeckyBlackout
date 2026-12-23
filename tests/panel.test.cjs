@@ -665,6 +665,35 @@ test('a retry reads the settings that could not be read', async () => {
   assert.equal(find(panel(), 'SliderField', 'Strength').props.value, 60);
 });
 
+test('without the settings the panel still offers the update', async () => {
+  const steam = fakeSteam();
+  const { h, panel } = await start(steam, null);
+  const check = () => all(panel()).find(n => n.props?.onClick && findText(n, 'Check for updates'));
+  assert.equal(check(), undefined);  // still loading
+  while (h.calls.some(c => c.name === 'get_state' && !c.settled)) { h.fail('get_state'); await settle(); }
+  assert.ok(find(panel(), 'Field', 'Settings unavailable'));
+  assert.ok(find(panel(), 'Field', 'Installed version 0.0.0-test'));
+  h.respond('updates_check', { ok: true, current_version: '0.1.0', latest_version: '1.0.0', update_available: true, download_available: true });
+  await settle();
+  all(panel()).find(n => n.props?.onClick && findText(n, 'Update to 1.0.0')).props.onClick();
+  await settle();
+  assert.deepEqual(h.calls.filter(c => c.name === 'updates_download').map(c => c.args), [['1.0.0', 'stable']]);
+  h.respond('updates_download', { ok: false, error: 'The disk is full.' });
+  await settle();
+  // its list of channels would open under the black
+  toggle(panel()).props.onChange(true);
+  assert.ok(steam.black());
+  assert.equal(check(), undefined);
+  toggle(panel()).props.onChange(false);
+  assert.ok(check());
+  // the settings are read after all: About has the section
+  await settle();
+  const waits = name => h.calls.some(c => c.name === name && !c.settled);
+  while (waits('set_on')) { h.respond('set_on', ok()); await settle(); }
+  assert.ok(find(panel(), 'SliderField', 'Strength'));
+  assert.equal(check(), undefined);
+});
+
 test('About goes back to the panel', async () => {
   const steam = fakeSteam();
   const { panel } = await start(steam);
