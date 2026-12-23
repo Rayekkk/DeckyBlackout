@@ -209,13 +209,15 @@ test('without a way to cover games the plugin works and says so', async () => {
   const { panel, reports, h } = await start(steam, { on: true });
   assert.ok(steam.black());
   assert.ok(findText(panel(), 'This version of Steam offers no way to draw over a game.'));
-  assert.doesNotMatch(toggle(panel()).props.description, /is black/);
+  assert.equal(toggle(panel()).props.description, 'The console keeps working.');
   assert.equal(reports().at(-1), 'game');
   steam.game = false;
   h.advance(1000);
   await settle();
   assert.equal(findText(panel(), 'This version of Steam'), undefined);
   assert.equal(reports().at(-1), 'covered');
+  toggle(panel()).props.onChange(false);
+  assert.equal(toggle(panel()).props.description, "Covers Steam's own screens. The console keeps working.");
 });
 
 test('a game that comes to the front is noticed within a second', async () => {
@@ -225,7 +227,10 @@ test('a game that comes to the front is noticed within a second', async () => {
   h.advance(1000);
   await settle();
   assert.ok(findText(panel(), 'Steam is not showing the black over the game right now.'));
+  assert.equal(toggle(panel()).props.description, 'The console keeps working.');
   assert.equal(reports().at(-1), 'game');
+  toggle(panel()).props.onChange(false);
+  assert.match(toggle(panel()).props.description, /also a running game/);
 });
 
 test('a rebuilt Steam window gets the black back; a missing one is reported', async () => {
@@ -241,6 +246,7 @@ test('a rebuilt Steam window gets the black back; a missing one is reported', as
   await settle();
   assert.equal(reports().at(-1), 'failed');
   assert.ok(findText(panel(), "Steam's main window was not found."));
+  assert.equal(toggle(panel()).props.description, 'The console keeps working.');
 });
 
 test('a black screen is reported every 10 s, a normal one only once', async () => {
@@ -646,6 +652,11 @@ test('every switch and slider reaches the backend, and a refusal is said under i
     assert.deepEqual(h.calls.filter(c => c.name === name).length, 1);
     assert.ok(findText(slider(), 'No space'), label);
   }
+});
+
+test('the panel says that the controls are blocked also under a darker picture', async () => {
+  const { panel } = await start(fakeSteam(), { strength: 40 });
+  assert.match(find(panel(), 'SliderField', 'Strength').props.description, /Touch and buttons are blocked at any strength/);
 });
 
 test('the panel offers only what works: no time without the automatic black, no controls beside any button', async () => {

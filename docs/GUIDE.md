@@ -14,7 +14,7 @@ Everything is in one panel in the Quick Access Menu.
 ### Screen
 
 - **Black screen** covers everything Steam shows, also a running game. The game is not paused, and its sound goes on. The switch acts at once. The line under it says what is on the screen now and how to turn the black off.
-- **Strength** is how much of the picture is taken away, from 20% to 100%. 100% is fully black; less only darkens the picture, and a game less than Steam's own screens: at 60%, white (255) becomes 170 in a game and 102 in Steam.
+- **Strength** is how much of the picture is taken away, from 20% to 100%. 100% is fully black; less only darkens the picture, and a game less than Steam's own screens: at 60%, white (255) becomes 170 in a game and 102 in Steam. Touch and buttons are blocked at any strength, unless [**Keep controls active**](#behavior) is on.
 
 The Quick Access Menu and Steam's menu open above the black, so there is always a way to turn it off. The black comes back after Steam or Decky restarts. One that turned on by itself comes back only when Steam alone restarts.
 
@@ -46,7 +46,7 @@ What was muted before stays muted. If you turn the sound back on under the black
 
 ### Behavior
 
-- **Keep controls active**: touch and buttons still reach the game or Steam under the black. Without it they are blocked, so nothing is pressed by accident. It does not work together with **With any button**.
+- **Keep controls active**: touch and buttons still reach the game or Steam under the black. Without it they are blocked, also when the picture is only darker, so nothing is pressed by accident. It does not work together with **With any button**.
 - **Return after a console restart**: the black also comes back after the whole console restarts. It is off by default, because a black screen after switching the console on looks like a fault.
 
 ### About
@@ -67,7 +67,7 @@ The last row of the panel: the version, the license, Rayek's store and [updates]
 | "Sound problem" · "The list of muted devices could not be saved. …" | Make free space on the disk. The sound that was muted is back on, and nothing new is muted until the list is saved |
 | "Sound problem" with another text | PipeWire did not answer. The plugin tries again every few seconds |
 | "The change could not be saved: …" | Make free space and try again. **Black screen** works until the next restart, the other options go back |
-| "The plugin's backend is not answering." or "Settings unavailable" | Restart Decky. **Black screen** works meanwhile, the other options do not. **Updates** stays at the bottom of the panel while the black is off |
+| "The plugin's backend is not answering." or "Settings unavailable" | Restart Decky. **Black screen** works meanwhile, the other options do not. With the black off, the panel also shows **Updates**. If the check fails there too, install the newest ZIP through Decky, as in [Installation](../README.md#from-a-zip-file) |
 
 **Reporting a problem:** [open an issue](https://github.com/Rayekkk/DeckyBlackout/issues) with your device, SteamOS version, plugin version and the newest file from `~/homebrew/logs/DeckyBlackout/`.
 

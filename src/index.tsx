@@ -16,8 +16,10 @@ const MAX_MINUTES = 60;
 const checkUpdates = callable<[channel?: UpdateChannel], UpdateCheck>("updates_check");
 const downloadUpdate = callable<[version: string, channel?: UpdateChannel], UpdateDownload>("updates_download");
 
-const summary = ({ on, auto, status, state }: View) => {
-  if (!on || status !== "covered") return "Covers everything, also a running game. The console keeps working.";
+const summary = (view: View) => {
+  const { on, auto, status, state } = view;
+  if (problem(view)) return "The console keeps working.";  // the warning below says what is not covered
+  if (!on || status !== "covered") return `${view.canCoverGames ? "Covers everything, also a running game." : "Covers Steam's own screens."} The console keeps working.`;
   const strength = state?.strength ?? MAX_STRENGTH;
   return `${strength === MAX_STRENGTH ? "The screen is black." : `The picture is ${strength}% darker.`} `
     + (auto ? "Any button or touch turns it off." : state?.exit_on_button ? "Any button turns it off." : "Open this menu to turn it off.");
@@ -76,7 +78,9 @@ const Content: FC<{ blackout: Blackout; updates: UpdateController }> = ({ blacko
       </PanelSectionRow>
       {warning && infoRow(<span style={{ color: colors.warning }}>{warning[0]}</span>, warning[1])}
       {state && <PanelSectionRow>
-        <SliderField label="Strength" description={described("100% is fully black. Less only darkens the picture.", refused.strength)}
+        <SliderField label="Strength" description={described(
+          "100% is fully black. Less only darkens the picture. Touch and buttons are blocked at any strength, unless Keep controls active is on.",
+          refused.strength)}
           value={state.strength} min={MIN_STRENGTH} max={MAX_STRENGTH} step={STRENGTH_STEP} showValue valueSuffix="%"
           onChange={percent => blackout.setStrength(percent)} />
       </PanelSectionRow>}
@@ -115,7 +119,8 @@ const Content: FC<{ blackout: Blackout; updates: UpdateController }> = ({ blacko
     </> : <>
       {statusPlaceholder({ title: "Options", label: "Settings unavailable", error: error ? reason(error) : null,
         onRetry: () => void blackout.refresh() })}
-      {/* A plugin that does not start can still be updated. Not under the black: it would hide the list of channels. */}
+      {/* Helps when only the settings cannot be read: with a dead backend the check fails too, and the way is a ZIP through
+          Decky. Not under the black: it would hide the list of channels. */}
       {error && !view.on && <UpdateSection controller={updates} version={__PLUGIN_VERSION__} />}
     </>}
   </>;
