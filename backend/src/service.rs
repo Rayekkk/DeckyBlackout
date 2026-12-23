@@ -3,7 +3,7 @@
 
 //! What the panel's calls do, and the loop that keeps the sound devices as the state wants them.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -39,6 +39,8 @@ pub struct Blackout<P> {
     updates: Option<Updates>,
     /// settings.json
     path: PathBuf,
+    /// It is there but could not be read: nothing is saved over it until it can be.
+    unread: Cell<bool>,
     boot: String,
     /// The devices may have to change: `follow` looks again.
     pub changed: Notify,
@@ -46,7 +48,7 @@ pub struct Blackout<P> {
 
 impl<P: Pactl> Blackout<P> {
     pub fn new(audio: Audio<P>, path: PathBuf, boot: String, version: String, home: &Path) -> Self {
-        let mut state = State::new(String::new());
+        let mut state = State::new(boot.clone());
         state.home = home.to_string_lossy().into_owned();
         let updates = updater(home, &version);
         state.version = version;
@@ -55,6 +57,7 @@ impl<P: Pactl> Blackout<P> {
             audio,
             updates,
             path,
+            unread: Cell::new(false),
             boot,
             changed: Notify::new(),
         }
@@ -68,15 +71,25 @@ impl<P: Pactl> Blackout<P> {
         {
             warn!("leftover files not removed: {}", e.shown());
         }
-        let mut state = restore(&self.path, self.boot.clone());
-        let mut known = self.state.borrow_mut();
-        state.version.clone_from(&known.version);
-        state.home.clone_from(&known.home);
+        match self.load() {
+            Ok(state) => *self.state.borrow_mut() = state,
+            Err(e) => {
+                warn!("settings not read: {}", e.shown());
+                self.unread.set(true);
+            }
+        }
         info!(
             "started, black screen {}",
-            if state.on { "on" } else { "off" }
+            if self.state.borrow().on { "on" } else { "off" }
         );
-        *known = state;
+    }
+
+    fn load(&self) -> Result<State, Error> {
+        let mut state = restore(&self.path, self.boot.clone())?;
+        let known = self.state.borrow();
+        state.version.clone_from(&known.version);
+        state.home.clone_from(&known.home);
+        Ok(state)
     }
 
     /// The black goes with the plugin, so the sound comes back, whatever is saved.
@@ -100,8 +113,17 @@ impl<P: Pactl> Blackout<P> {
 
     /// Saves the state after `change`, then keeps it: a failed save changes nothing.
     fn apply(&self, change: impl FnOnce(&mut State) -> Result<(), Error>) -> Result<Value, Error> {
-        let mut next = self.state.borrow().clone();
+        let mut next = if self.unread.get() {
+            self.load().map_err(|e| {
+                warn!("settings not read: {}", e.shown());
+                Error::refusal("Settings could not be read. The existing file was kept.")
+            })?
+        } else {
+            self.state.borrow().clone()
+        };
         let saved = next.saved();
+        // a black from before the start would come out of nowhere now
+        next.on &= !self.unread.get();
         change(&mut next)?;
         // the automatic black changes nothing in the file: a full disk does not matter to it
         if next.saved() != saved {
@@ -119,6 +141,7 @@ impl<P: Pactl> Blackout<P> {
             })?;
         }
         *self.state.borrow_mut() = next;
+        self.unread.set(false);
         // Another caller than the panel (a tool) may have made the change: the panel reads the state again.
         emit("changed", vec![]);
         Ok(ok(Some(self.public())))
@@ -241,19 +264,16 @@ pub fn updater(home: &Path, version: &str) -> Option<Updates> {
     Some(Updates::new(config))
 }
 
-/// The state left in settings.json, as of this boot of the console.
-pub fn restore(path: &Path, boot: String) -> State {
+/// The state left in settings.json, as of this boot of the console; an error when the file is there but cannot be read.
+pub fn restore(path: &Path, boot: String) -> Result<State, Error> {
     let options = Json {
         validate: Some(&dk::json::require_object),
         ..Json::default()
     };
     // dk::fs keeps a damaged file aside and gives its last good copy, or the defaults without one
-    let (saved, detail) = match load_json(path, json!({}), &options) {
-        Ok(loaded) => (loaded.value, loaded.detail),
-        Err(e) => (json!({}), e.shown()),
-    };
-    if !detail.is_empty() {
-        warn!("settings: {detail}");
+    let loaded = load_json(path, json!({}), &options)?;
+    if !loaded.detail.is_empty() {
+        warn!("settings: {}", loaded.detail);
     }
-    State::load(&saved, boot)
+    Ok(State::load(&loaded.value, boot))
 }

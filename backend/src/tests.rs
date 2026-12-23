@@ -264,6 +264,72 @@ fn a_full_disk_does_not_matter_to_a_change_that_saves_nothing() {
 }
 
 #[test]
+fn settings_that_cannot_be_read_are_kept_and_used_once_they_can_be() {
+    let folder = Folder::new("unread");
+    let kept = folder.0.join("kept");
+    let file = json!({"on": true, "boot": "a", "strength": 40, "mute_sound": true});
+    std::fs::create_dir_all(folder.file()).unwrap(); // a folder cannot be read, also as root
+    std::fs::write(&kept, file.to_string()).unwrap();
+    let plugin = folder.start("a");
+    let before = state(&plugin);
+    for (method, args) in [
+        ("set_auto_minutes", vec![json!(9)]),
+        ("set_on", vec![json!(true), json!(false)]),
+    ] {
+        let answer = plugin.call(method, args).unwrap();
+        assert_eq!(
+            answer["error"],
+            "Settings could not be read. The existing file was kept."
+        );
+        assert_eq!(answer["state"], before);
+    }
+    std::fs::remove_dir(folder.file()).unwrap();
+    std::fs::rename(&kept, folder.file()).unwrap();
+    let read = || read_json(&folder.file(), json!({}), &Json::default()).unwrap();
+    // the black in the file does not come on now, nor with the next start
+    let answer = plugin.call("set_on", vec![json!(false)]).unwrap();
+    assert_eq!(
+        (&answer["ok"], &read()["on"]),
+        (&json!(true), &json!(false))
+    );
+    let answer = plugin.call("set_auto_minutes", vec![json!(9)]).unwrap();
+    let file = read();
+    for (name, value) in [
+        ("on", json!(false)),
+        ("strength", json!(40)),
+        ("mute_sound", json!(true)),
+        ("auto_minutes", json!(9)),
+    ] {
+        assert_eq!(
+            (&answer["state"][name], &file[name]),
+            (&value, &value),
+            "{name}"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_settings_file_closed_to_the_user_is_not_replaced() {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = Folder::new("closed");
+    std::fs::create_dir_all(&folder.0).unwrap();
+    let text = r#"{"strength": 40}"#;
+    std::fs::write(folder.file(), text).unwrap();
+    let mode = |mode| {
+        std::fs::set_permissions(folder.file(), std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    mode(0);
+    if std::fs::read(folder.file()).is_ok() {
+        return; // root reads it anyway
+    }
+    let answer = folder.start("a").call("set_strength", vec![json!(60)]);
+    assert_eq!(answer.unwrap()["ok"], false);
+    mode(0o600);
+    assert_eq!(std::fs::read_to_string(folder.file()).unwrap(), text);
+}
+
+#[test]
 fn what_a_later_version_keeps_in_the_file_stays() {
     let folder = Folder::new("later");
     std::fs::create_dir_all(&folder.0).unwrap();
@@ -461,7 +527,7 @@ proptest! {
         let whole = saved(true, true, "a").to_string().into_bytes();
         for file in [&bytes[..], &whole[..cut.min(whole.len())]] {
             std::fs::write(folder.file(), file).unwrap();
-            let state = restore(&folder.file(), "a".to_owned());
+            let state = restore(&folder.file(), "a".to_owned()).unwrap();
             prop_assert!((20..=100).contains(&state.strength));
         }
     }
@@ -479,12 +545,12 @@ proptest! {
             file[*name] = json!(on);
         }
         std::fs::write(folder.file(), file.to_string()).unwrap();
-        prop_assert_eq!(restore(&folder.file(), boot.clone()).saved(), file.clone());
+        prop_assert_eq!(restore(&folder.file(), boot.clone()).unwrap().saved(), file.clone());
         let names = [&["on", "strength", "auto_minutes"][..], &OPTIONS[..]].concat();
         file[names[bad]] = junk;
         std::fs::write(folder.file(), file.to_string()).unwrap();
         file[names[bad]] = State::new(String::new()).saved()[names[bad]].clone();
-        prop_assert_eq!(restore(&folder.file(), boot).saved(), file);
+        prop_assert_eq!(restore(&folder.file(), boot).unwrap().saved(), file);
     }
 }
 

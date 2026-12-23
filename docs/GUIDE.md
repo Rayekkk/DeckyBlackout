@@ -68,6 +68,7 @@ The last row of the panel: the version, the license, Rayek's store and [updates]
 | "Sound problem" · "The list of muted devices could not be saved. …" | Make free space on the disk. The sound that was muted is back on, and nothing new is muted until the list is saved |
 | "Sound problem" with another text | PipeWire did not answer. The plugin tries again every few seconds |
 | "The change could not be saved: …" | Make free space and try again. **Black screen** works until the next restart, the other options go back |
+| "Settings could not be read. The existing file was kept." | The plugin may not read `~/homebrew/settings/DeckyBlackout/settings.json`, for example because it belongs to another user. The panel shows the defaults and saves nothing until the file can be read. **Black screen** works meanwhile |
 | "The plugin's backend is not answering." or "Settings unavailable" | Restart Decky. **Black screen** works meanwhile, the other options do not. With the black off, the panel also shows **Updates**. If the check fails there too, install the newest ZIP through Decky, as in [Installation](../README.md#from-a-zip-file) |
 
 **Reporting a problem:** [open an issue](https://github.com/Rayekkk/DeckyBlackout/issues) with your device, SteamOS version, plugin version and the newest file from `~/homebrew/logs/DeckyBlackout/`.
