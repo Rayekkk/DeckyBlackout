@@ -186,12 +186,27 @@ impl<P: Pactl> Audio<P> {
 
     /// Something is muted or waits to be unmuted: the sound devices have to be watched.
     pub fn busy(&self, wanted: Wanted) -> bool {
-        wanted.any() || self.unsaved.get() || !self.entries.borrow().is_empty()
+        wanted.any() || self.unsaved.get() || self.owes()
+    }
+
+    /// A device the plugin muted, or was about to, is not given back yet.
+    fn owes(&self) -> bool {
+        self.entries.borrow().iter().any(|e| e.owner != Owner::User)
     }
 
     /// Brings the devices to `wanted`; what fails is in `error()` and is tried again by the next call.
     pub async fn sync(&self, wanted: Wanted) {
+        self.sync_under(wanted, wanted).await;
+    }
+
+    /// `sync` under a black that mutes `black` while it is drawn: what the user decided holds until that ends, also
+    /// while nothing is `wanted` because Steam's PIN screen hides the black.
+    pub async fn sync_under(&self, black: Wanted, wanted: Wanted) {
         let _turn = self.turn.lock().await;
+        // the user's own mutes are nobody's business once the black is off
+        self.entries
+            .borrow_mut()
+            .retain(|e| e.owner != Owner::User || black.has(e.device.kind));
         if !self.busy(wanted) {
             return *self.error.borrow_mut() = None;
         }
@@ -209,12 +224,8 @@ impl<P: Pactl> Audio<P> {
 
     /// The error is the panel's text (`text` when the devices cannot be read) and the log's reason.
     async fn bring(&self, wanted: Wanted, text: &'static str) -> Result<(), (&'static str, Error)> {
-        // the user's own mutes are nobody's business once the black is off
-        self.entries
-            .borrow_mut()
-            .retain(|e| e.owner != Owner::User || wanted.has(e.device.kind));
         // with nothing to mute or to give back a silent PipeWire is no problem
-        let found = if wanted.any() || !self.entries.borrow().is_empty() {
+        let found = if wanted.any() || self.owes() {
             self.devices().await.map_err(|e| (text, e))?
         } else {
             vec![]
@@ -225,7 +236,7 @@ impl<P: Pactl> Audio<P> {
         let entries = self.entries.borrow().clone();
         let mut back = vec![];
         for entry in entries {
-            if wanted.has(entry.device.kind) {
+            if wanted.has(entry.device.kind) || entry.owner == Owner::User {
                 continue;
             }
             // not there now: it stays in the file and is unmuted when it is back

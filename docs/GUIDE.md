@@ -43,7 +43,7 @@ Two things to know: a video you watch in Steam without touching the console is c
 
 - **Mute sound** and **Mute microphone** mute the current output and input while the screen is black. Both are off by default.
 
-What was muted before stays muted. If you turn the sound back on under the black, for example with the volume buttons, it stays on. When you switch to another output under the black, for example to headphones, that one is muted too, and each gets its sound back.
+What was muted before stays muted. If you turn the sound back on under the black, for example with the volume buttons, it stays on until the black ends, also after the PIN screen. Only a restart of Decky under the black mutes it again. When you switch to another output under the black, for example to headphones, that one is muted too, and each gets its sound back.
 
 ### Behavior
 

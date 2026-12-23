@@ -178,9 +178,12 @@ impl<P: Pactl> Blackout<P> {
         let mut last = None;
         let mut pending = true;
         loop {
-            let wanted = self.state.borrow().wanted(Instant::now());
+            let (black, wanted) = {
+                let state = self.state.borrow();
+                (state.mutes(), state.wanted(Instant::now()))
+            };
             // without a change there is nothing to ask PipeWire about
-            if pending || last != Some(wanted) || self.audio.error().is_some() {
+            if pending || last != Some((black, wanted)) || self.audio.error().is_some() {
                 // listens before it looks, so nothing falls in between
                 if self.audio.busy(wanted) && events.is_none() {
                     events = Events::start();
@@ -188,12 +191,12 @@ impl<P: Pactl> Blackout<P> {
                 if self.audio.busy(wanted) && guard.is_none() {
                     guard = Guard::start();
                 }
-                self.audio.sync(wanted).await;
+                self.audio.sync_under(black, wanted).await;
                 let error = self.audio.error();
                 if std::mem::replace(&mut self.state.borrow_mut().sound_error, error) != error {
                     emit("changed", vec![]);
                 }
-                last = Some(wanted);
+                last = Some((black, wanted));
             }
             if !self.audio.busy(wanted) {
                 events = None;

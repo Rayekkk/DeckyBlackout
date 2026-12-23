@@ -654,6 +654,45 @@ fn the_sound_follows_what_is_reported_of_the_screen() {
 }
 
 #[test]
+fn what_the_user_decided_holds_through_the_pin_screen_until_the_black_ends() {
+    // turned back on under the black, or muted before it
+    for theirs in [false, true] {
+        let world = World::console();
+        let muted = || *world.borrow_mut().muted("card", "speaker");
+        *world.borrow_mut().muted("card", "speaker") = theirs;
+        following("pin", &world, async |blackout| {
+            let Blackout { state, changed, .. } = blackout;
+            let report = async |status| {
+                state.borrow_mut().report(status).unwrap();
+                changed.notify_one();
+                tokio::time::sleep(SOON).await;
+            };
+            report("covered").await;
+            assert!(muted());
+            *world.borrow_mut().muted("card", "speaker") = theirs;
+            tokio::time::sleep(CHECK + SOON).await;
+            // Steam's PIN screen; nothing of the plugin's is muted, so a silent PipeWire is no problem
+            world.borrow_mut().prints = Some("Connection failure".into());
+            report("off").await;
+            assert_eq!(state.borrow().sound_error, None);
+            world.borrow_mut().prints = None;
+            assert_eq!(muted(), theirs, "at the PIN screen");
+            report("covered").await;
+            assert_eq!(muted(), theirs, "after it");
+            // the black ends at the PIN screen: the next one starts afresh
+            report("off").await;
+            for on in [false, true] {
+                *world.borrow_mut().muted("card", "speaker") = false;
+                state.borrow_mut().on = on;
+                report("off").await;
+            }
+            report("covered").await;
+            assert!(muted(), "the next black");
+        });
+    }
+}
+
+#[test]
 fn a_refused_mute_is_shown_and_tried_again_without_a_click() {
     let world = World::console();
     world.borrow_mut().refuse = true;

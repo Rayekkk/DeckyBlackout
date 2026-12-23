@@ -139,12 +139,20 @@ impl State {
         Ok(())
     }
 
+    /// What this black mutes, also while it is not drawn now.
+    pub fn mutes(&self) -> Wanted {
+        Wanted {
+            sound: self.on && self.option("mute_sound"),
+            microphone: self.on && self.option("mute_microphone"),
+        }
+    }
+
     /// Only while the panel's side says it draws the black: without it (Desktop Mode) nobody would know why it is silent.
     pub fn wanted(&self, now: Instant) -> Wanted {
-        let drawn = self.on && ["covered", "game"].contains(&self.screen(now));
-        Wanted {
-            sound: drawn && self.option("mute_sound"),
-            microphone: drawn && self.option("mute_microphone"),
+        if ["covered", "game"].contains(&self.screen(now)) {
+            self.mutes()
+        } else {
+            Wanted::default()
         }
     }
 
