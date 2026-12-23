@@ -27,16 +27,16 @@ A game under the black still uses the battery and the graphics chip.
 - **Turn on when not used** turns the screen black when nothing has been pressed or touched for a while. It is off by default, and it only works while no game runs. The time starts again when a game ends and when the console wakes up.
 - **After** is that time, from 1 to 60 minutes. It is 5 minutes by default.
 
-Any button or touch turns this black off, whatever the switches below say. So does starting a game. What you press or touch does nothing else. With a mouse, click: moving it or typing on a keyboard does not turn the black off.
+Any button or touch turns this black off, whatever the switches below say. So do starting a game and waking the console up. What you press or touch does nothing else. With a mouse, click: moving it or typing on a keyboard does not turn the black off.
 
 Two things to know: a video you watch in Steam without touching the console is covered too, and moving only the right stick does not count as using the console, because Steam does not report it.
 
 ### Turn off
 
 - **With any button**: every button turns the black off when you let it go, and neither the game nor Steam gets the press. The Steam and Quick Access buttons open their menus as usual.
-- **When the console wakes up**: after sleep the screen is back to normal.
+- **When the console wakes up**: after sleep the screen is back to normal. Turn it off to keep a black you turned on yourself.
 
-Both are off by default. **Black screen** in the panel always works.
+The first is off by default, the second on. **Black screen** in the panel always works.
 
 ### Sound
 
@@ -94,7 +94,7 @@ On SteamOS 3.9.10:
 - The black came back after Steam and Decky restarted. With the backend stopped, it still turned on and off.
 - Muting, with virtual outputs and a virtual microphone: switching to another output, an output that disappears and returns, what was muted before, and the backend killed. The sound was back every time.
 - PipeWire restarting under the black, five times: the output stayed muted and got its sound back later.
-- Sleep and waking up, in Steam and with Hades running, 20 seconds each: the black and the muting stayed. With **When the console wakes up** the black was gone and the sound back 0.1 s after waking up.
+- Sleep and waking up, in Steam and with Hades running, 20 seconds each: with **When the console wakes up** off, the black and the muting stayed; with it on, the black was gone and the sound back 0.1 s after waking up.
 - Two real console restarts under the black with the output muted: the sound was back after each. The black returned only with **Return after a console restart**.
 - Nothing pressed for a minute, with the black and without it: the backend used no measurable processor time and 8 MB of memory.
 - The check for updates on both channels. There was no release yet to download.

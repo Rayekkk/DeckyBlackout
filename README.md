@@ -27,7 +27,7 @@
 | **[Black screen](docs/GUIDE.md#screen)** | Cover Steam and a running game at once. The black comes back after Steam or Decky restarts |
 | **[Strength](docs/GUIDE.md#screen)** | Choose full black, or only a darker picture |
 | **[Automatic](docs/GUIDE.md#automatic)** | Let the screen turn black after 1 to 60 minutes without input. It never does so while a game runs |
-| **[Turn off](docs/GUIDE.md#turn-off)** | Also turn the black off with any button, or when the console wakes up |
+| **[Turn off](docs/GUIDE.md#turn-off)** | Choose what else turns the black off: waking the console up, which is on from the start, or any button |
 | **[Sound](docs/GUIDE.md#sound)** | Mute the sound and the microphone while the screen is black. Afterwards they are as they were |
 | **[Behavior](docs/GUIDE.md#behavior)** | Keep touch and buttons working under the black, or bring it back after a console restart |
 | **[Updates](docs/GUIDE.md#updates)** | Get new versions through **About → Check for updates** |

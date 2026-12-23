@@ -63,10 +63,24 @@ fn a_fresh_plugin_is_off_and_fully_black_when_turned_on() {
     assert_eq!(
         state(&folder.start("a")),
         json!({"on": false, "strength": 100, "keep_controls": false, "after_restart": false, "exit_on_button": false,
-            "exit_on_wake": false, "mute_sound": false, "mute_microphone": false, "auto_black": false,
+            "exit_on_wake": true, "mute_sound": false, "mute_microphone": false, "auto_black": false,
             "auto": false, "auto_minutes": 5, "screen": "off", "sound_error": null,
             "version": "", "home": ""})
     );
+}
+
+#[test]
+fn waking_up_ends_the_black_unless_it_was_turned_off() {
+    for (file, expected) in [
+        (json!({}), true),
+        (json!({"exit_on_wake": "no"}), true),
+        (json!({"exit_on_wake": false}), false),
+        (json!({"exit_on_wake": true}), true),
+    ] {
+        let state = loaded("a", file.clone());
+        assert_eq!(state.option("exit_on_wake"), expected, "{file}");
+        assert_eq!(state.saved()["exit_on_wake"], expected, "{file}");
+    }
 }
 
 #[test]

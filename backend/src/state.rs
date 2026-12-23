@@ -17,7 +17,7 @@ const DEFAULT_MINUTES: i64 = 5;
 /// The panel's side reports every 10 s while the screen is black; an older report says nothing about the screen now
 /// (Steam may have closed and taken the black with it).
 pub const REPORT_LIFE: Duration = Duration::from_secs(25);
-/// The switches of the panel, off in a fresh plugin.
+/// The switches of the panel, off in a fresh plugin except ON_AT_FIRST.
 /// keep_controls: touch and buttons still reach what is under the black. after_restart: the black also comes back after
 /// the whole console restarts. exit_on_button, exit_on_wake: what else turns the black off (the panel's side does it).
 /// mute_sound, mute_microphone: what is muted under the black. auto_black: turns on by itself while nobody uses the
@@ -31,6 +31,8 @@ pub const OPTIONS: [&str; 7] = [
     "mute_microphone",
     "auto_black",
 ];
+/// The power button is pressed to see the screen: a black one after sleep looks like a fault.
+const ON_AT_FIRST: &str = "exit_on_wake";
 /// off; covered; game: on, but not over the game; failed: on, but not drawn.
 const STATUSES: [&str; 4] = ["off", "covered", "game", "failed"];
 
@@ -62,7 +64,7 @@ impl State {
             auto: false,
             auto_minutes: DEFAULT_MINUTES,
             strength: MAX_STRENGTH,
-            options: [false; OPTIONS.len()],
+            options: OPTIONS.map(|name| name == ON_AT_FIRST),
             boot,
             version: String::new(),
             home: String::new(),
@@ -111,7 +113,7 @@ impl State {
             .as_i64()
             .filter(|v| MINUTES.contains(v))
             .unwrap_or(DEFAULT_MINUTES);
-        state.options = OPTIONS.map(|name| saved[name] == true);
+        state.options = OPTIONS.map(|name| saved[name].as_bool().unwrap_or(name == ON_AT_FIRST));
         // An unknown boot counts as a new one: a normal screen is the safe side.
         let same_boot = !state.boot.is_empty() && saved["boot"] == state.boot.as_str();
         state.on = saved["on"] == true && (same_boot || state.option("after_restart"));

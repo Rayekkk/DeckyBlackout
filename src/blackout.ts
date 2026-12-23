@@ -92,7 +92,8 @@ export class Blackout {
     addEventListener("changed", this.changed);
     this.unwatch = watchRunningApp("DeckyBlackout", {
       check: async app => this.watch(!!app),
-      resume: () => { if (this.queue.get().state?.exit_on_wake) this.leave(); },
+      // waking the console up is using it; without the settings a normal screen is the safe side
+      resume: () => { if (this.auto || (this.queue.get().state?.exit_on_wake ?? true)) this.leave(); },
     });
     void this.load();
   }

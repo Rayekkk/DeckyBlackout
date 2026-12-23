@@ -319,12 +319,18 @@ test('without the option a button changes nothing', async () => {
   assert.ok(steam.black());
 });
 
-test('waking up turns the black off only when wanted', async () => {
-  const steam = fakeSteam();
-  const { blackout } = await start(steam, { on: true, exit_on_wake: true });
-  steam.wake();
-  assert.equal(steam.black(), undefined);
-  assert.equal(blackout.get().on, false);
+test('waking up turns the black off, one turned on by hand only when wanted', async () => {
+  // without the settings a normal screen is the safe side
+  for (const [state, stays] of [[{ on: true, exit_on_wake: true }, false], [{ on: true, exit_on_wake: false }, true],
+    [{ on: true, auto: true, exit_on_wake: false }, false], [null, false]]) {
+    const steam = fakeSteam();
+    const { blackout } = await start(steam, state);
+    if (!state) blackout.turn(true);
+    assert.ok(steam.black());
+    steam.wake();
+    assert.equal(!!steam.black(), stays, JSON.stringify(state));
+    assert.equal(blackout.get().on, stays);
+  }
 });
 
 test('the panel shows a sound problem and why the controls cannot stay active', async () => {
