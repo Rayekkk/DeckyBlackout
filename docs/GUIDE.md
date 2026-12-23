@@ -91,6 +91,7 @@ On SteamOS 3.9.10:
 - Marvel's Spider-Man Remastered with an HDR picture, Hades and Portal 2: the black is 0, 0, 0 in every pixel of a screenshot of all layers. Button presses under the black did not reach the game, the ones after it did. In Hades the same with a keyboard.
 - **Keep controls active** in the same three games: a press reaches the game and the black stays.
 - In Steam: moving the mouse and typing leave the automatic black on, a click and any button turn it off, and nothing under it is pressed. Both the mouse and the keyboard start the time of **After** again.
+- **With a touch**, in Steam and over Hades: a tap, a touch of up to 3 seconds and two fingers turn the black off when the last finger is lifted, a swipe does not. Neither the game nor Steam got any of it. A tap beside an open menu closes the menu, and the black stays.
 - Desktop Mode and back with the black on: the black came back about 4 seconds after Steam's screen did. In Desktop Mode nothing is black, and the muted sound came back after about 30 seconds.
 - The black came back after Steam and Decky restarted. With the backend stopped, it still turned on and off.
 - Muting, with virtual outputs and a virtual microphone: switching to another output, an output that disappears and returns, what was muted before, and the backend killed. The sound was back every time.
@@ -106,7 +107,7 @@ On SteamOS 3.9.8, not repeated since:
 - The automatic black goes away with touch, the left stick and the Quick Access button. In a game nothing happened in 140 seconds without input.
 - Muting while the output changes to the headphone port and back.
 
-Not checked: other handhelds and ARM devices, the light of the panel itself, the built-in buttons, sticks and touchscreen under a finger, turning a black you turned on yourself off with a touch, PipeWire restarting within a second after the muting, a real mouse and keyboard, real headphones, HDMI and Bluetooth sound, Remote Play, the PIN screen after real sleep, and the update from a real release.
+Not checked: other handhelds and ARM devices, the light of the panel itself, the built-in buttons, sticks and touchscreen under a finger, PipeWire restarting within a second after the muting, a real mouse and keyboard, real headphones, HDMI and Bluetooth sound, Remote Play, the PIN screen after real sleep, and the update from a real release.
 
 ## How it works
 
