@@ -87,6 +87,7 @@ const Content: FC<{ blackout: Blackout; updates: UpdateController }> = ({ blacko
       </PanelSectionRow>}
     </PanelSection>
     {state ? <>
+      {error && <PanelSection>{infoRow(<span style={{ color: colors.warning }}>Settings unavailable</span>, reason(error))}</PanelSection>}
       <PanelSection title="Automatic">
         {option("auto_black", "Turn on when not used",
           "While no game runs and nothing is pressed or touched, also during a video. Any button or touch turns it off.")}

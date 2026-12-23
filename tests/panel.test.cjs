@@ -967,6 +967,23 @@ test('without the settings the panel still offers the update', async () => {
   assert.equal(check(), undefined);
 });
 
+test('a backend that died since the settings were read is said in the panel, over the old settings', async () => {
+  const { h, panel } = await start(fakeSteam(), { mute_sound: true });
+  panel(); await settle(); h.respond('get_state', ok({ mute_sound: true })); await settle();
+  const said = () => findText(panel(), 'The plugin\'s backend is not answering. Restart Decky.');
+  const open = async () => { h.unmount(); panel(); await settle(); };
+  assert.equal(said(), undefined);
+  await open();
+  h.fail('get_state', stopped);
+  await settle();
+  assert.equal(said().type, 'Field');
+  assert.equal(toggle(panel(), 'Mute sound').props.checked, true);
+  await open();
+  h.respond('get_state', ok({ mute_sound: true }));
+  await settle();
+  assert.equal(said(), undefined);
+});
+
 test('About goes back to the panel', async () => {
   const steam = fakeSteam();
   const { panel } = await start(steam);
