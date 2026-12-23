@@ -567,6 +567,39 @@ test('the black that turned on during a long download does not hide the install 
   }
 });
 
+test('a download left behind by a change of the channel does not turn the black off when it ends', async () => {
+  const newer = latest_version => ({ ok: true, current_version: '0.1.0', latest_version, update_available: true, download_available: true });
+  const zip = version => ({ ok: true, path: '/home/deck/Downloads/x.zip', plugin: 'Decky Blackout', version, sha256: 'a'.repeat(64) });
+  // the new channel is only checked, or its own download runs already; back on the first channel the names are the same
+  for (const [channels, again] of [[['beta'], false], [['beta'], true], [['beta', 'stable'], true]]) {
+    const steam = fakeSteam();
+    const { h, panel, blackout } = await start(steam);
+    const press = text => { const e = all(panel()).filter(n => n.props?.onClick || n.props?.onActivate).find(n => findText(n, text));
+      (e.props.onClick ?? e.props.onActivate)(); };
+    h.respond('updates_check', newer('1.0.0'));
+    await settle();
+    press('Version 0.1.0 · updates');
+    press('Update to 1.0.0');
+    await settle();
+    for (const channel of channels) {
+      find(panel(), 'DropdownItem', 'Update channel').props.onChange({ data: channel });
+      await settle();
+      h.respond('updates_check', newer('1.0.0'));
+      await settle();
+    }
+    if (again) { press('Update to 1.0.0'); await settle(); }
+    blackout.turn(true);
+    await settle();
+    h.respond('updates_download', zip('1.0.0'));  // the old one
+    await settle();
+    assert.ok(steam.black(), `${channels} ${again}`);
+    if (!again) continue;
+    h.respond('updates_download', zip('1.0.0'));
+    await settle();
+    assert.equal(steam.black(), undefined, 'the install window opens now');
+  }
+});
+
 test('a clock set back keeps the black reported and the automatic black on time', async () => {
   for (const auto of [false, true]) {
     const steam = fakeSteam();

@@ -118,6 +118,7 @@ const Content: FC<{ blackout: Blackout; updates: UpdateController }> = ({ blacko
 export default definePlugin(() => {
   const blackout = new Blackout();
   blackout.start();
+  let downloads = 0;
   // belongs to the plugin, not the panel: closing the menu keeps a check or a download going
   const updates = new UpdateController({
     channels: true,
@@ -125,9 +126,10 @@ export default definePlugin(() => {
     download: async (version, channel) => {
       // Decky's install window opens in Steam's main window, so the black would hide it
       blackout.makeRoom();
+      const mine = ++downloads;
       const result = await downloadUpdate(version, channel);
-      // a long download is time without input too
-      if (result.ok) blackout.makeRoom();
+      // a long download is time without input too; one left behind by a change of the channel opens no window
+      if (result.ok && mine === downloads && updates.getSnapshot().busy === "download") blackout.makeRoom();
       return result;
     },
   }, "deckyblackout");
