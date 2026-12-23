@@ -180,7 +180,10 @@ export class SteamScreen {
 
   /** A click comes only after a short touch of one finger, so the end of the last finger counts instead. */
   private touch = (event: TouchEvent) => {
-    if (event.currentTarget !== this.element) return;  // a finger still on a black that is gone
+    if (event.currentTarget !== this.element) {  // a finger still on a black that is gone
+      if (event.cancelable) event.preventDefault();  // its click would go to what was under it
+      return;
+    }
     const changed = Array.from(event.changedTouches), on = event.targetTouches.length;
     if (event.type === "touchstart") {
       if (on === changed.length) {

@@ -41,9 +41,13 @@ function fakeSteam({ game = false, store = true } = {}) {
   };
   steam.release = button => steam.press(button, 'vgp_onbuttonup');
   steam.move = (type, over = {}) => { for (const [name, fn] of [...listeners]) if (name === type) fn({ type, ...over }); };
-  /** A finger on the black and off it again; `between` happens while it is down. */
+  /** What the page under the black got. */
+  steam.under = [];
+  /** Fingers on the black. As in a browser, they stay with it when it is gone, and one finger that did not move is followed
+   *  by a click, unless its end was prevented: on whatever is under the finger by then. */
   steam.touch = (black = steam.black()) => {
     const on = new Map();
+    let click = false;
     const send = (type, id, cancelable = true) => {
       const event = { type, cancelable, currentTarget: black, changedTouches: [{ identifier: id, ...on.get(id) }], prevented: false,
         preventDefault() { this.prevented = true; } };
@@ -51,10 +55,15 @@ function fakeSteam({ game = false, store = true } = {}) {
       black[`on${type}`]({ ...event, targetTouches: [...on.keys()], preventDefault: () => { event.prevented = true; } });
       return event.prevented;
     };
-    return { down(id = 0, clientX = 100, clientY = 100) { on.set(id, { clientX, clientY }); send('touchstart', id); },
-      move(id, clientX, clientY = 100) { on.set(id, { clientX, clientY }); return send('touchmove', id); },
-      up: (id = 0, cancelable) => send('touchend', id, cancelable) };
+    return { down(id = 0, clientX = 100, clientY = 100) { on.set(id, { clientX, clientY }); click = on.size === 1; send('touchstart', id); },
+      move(id, clientX, clientY = 100) { on.set(id, { clientX, clientY }); click = false; return send('touchmove', id); },
+      up(id = 0, cancelable) {
+        const prevented = send('touchend', id, cancelable);
+        if (click && !prevented) for (const name of ['mousedown', 'click']) steam.black() ? steam.black()[`on${name}`]() : steam.under.push(name);
+        return prevented;
+      } };
   };
+  /** One finger on the black and off it again; `between` happens while it is down. */
   steam.tap = between => { const finger = steam.touch(); finger.down(); between?.(); return finger.up(); };
   steam.click = between => { const black = steam.black(); black.onmousedown(); between?.(); black.onclick(); };
   steam.inputs = new Set();
@@ -346,6 +355,7 @@ test('a touch turns the black off when it ends, and nothing under the black gets
       assert.equal(steam.counts[2], 1);
     });
     assert.equal(steam.black(), undefined);
+    assert.deepEqual(steam.under, []);
     assert.equal(blackout.get().on, false);
     assert.deepEqual(steam.counts, [0, 0, 0, 0, 0]);
   }
@@ -373,11 +383,21 @@ test('a long touch, several fingers and a mouse end the black too, a swipe does 
     hand.down(0); hand.move(0, 100, 160); hand.move(0, 100, 100);
     assert.equal(hand.up(0), true);
     assert.ok(steam.black(), 'a swipe');
-    hand.down(0); hand.up(0, false);  // cannot be prevented: a click still comes, to the black
-    assert.ok(steam.black());
     hand.down(0); hand.up(0);
     again();
+    hand = steam.touch();
+    hand.down(0); hand.up(0, false);  // cannot be prevented: the click that comes still finds the black, and ends it
+    again();
+    assert.deepEqual(steam.under, []);
   }
+});
+
+test('a finger left on a black that a button turned off presses nothing under it', async () => {
+  const steam = fakeSteam();
+  const { h } = await start(steam, { on: true, exit_on_button: true });
+  h.advance(1000);
+  steam.tap(() => { steam.press(); steam.release(); assert.equal(steam.black(), undefined); });
+  assert.deepEqual(steam.under, []);
 });
 
 test('a finger left on a black that is gone does not end the next one', async () => {
