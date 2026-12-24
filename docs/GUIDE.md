@@ -54,6 +54,8 @@ What was muted before stays muted. If you turn the sound back on under the black
 
 The last row of the panel: the version, the license, Rayek's store and [updates](#updates).
 
+**Use Rayek's store** sets Decky's store channel to Rayek's store (`https://decky.rayek.workers.dev`) after you confirm. While it is selected, plugins from the official store get no update offers. To go back, set **Store channel** to **Default** in **Decky Settings → General**.
+
 ## Troubleshooting
 
 | What you see | What to do |
@@ -75,9 +77,9 @@ The last row of the panel: the version, the license, Rayek's store and [updates]
 
 ## Updates
 
-The plugin asks GitHub for a newer release when it starts and then once a day. You can turn the automatic check off in **About**. This is the only thing it uses the network for.
+The plugin asks GitHub for a newer release when it starts and then once a day. You can turn **Check automatically** off in **About**. This is the only thing it uses the network for.
 
-When there is a newer release, a row at the top of the panel opens **About**. **Update to &lt;version&gt;** saves its ZIP to your Downloads folder, checks it against the size and SHA-256 GitHub states, and opens Decky's install window. Confirm it to update. Your settings stay.
+When there is a newer release, a row at the top of the panel opens **About**. **Hide update banner** in **About** removes that row; updates still show in **About** and in Decky's plugin list. **Update to &lt;version&gt;** saves its ZIP to your Downloads folder, checks it against the size and SHA-256 GitHub states, and opens Decky's install window. Confirm it to update. Your settings stay.
 
 Opening **About** turns the black off: its lists and questions and Decky's install window would open under it, like every window of Steam and Decky.
 
@@ -85,7 +87,7 @@ Opening **About** turns the black off: its lists and questions and Decky's insta
 
 ## What was tested
 
-On a Legion Go 2 with Decky 4.0.0. Buttons, sticks, touch, the mouse, the keyboard and the extra sound devices were virtual ones, made by software.
+On a Legion Go 2 with Decky 4.0.0. Buttons, sticks, touch, the mouse, the keyboard and the extra sound devices were virtual ones, made by software, unless stated otherwise.
 
 On SteamOS 3.9.10:
 
@@ -93,6 +95,7 @@ On SteamOS 3.9.10:
 - **Keep controls active** in the same three games: a press reaches the game and the black stays.
 - In Steam: moving the mouse and typing leave the automatic black on, a click and any button turn it off, and nothing under it is pressed. Both the mouse and the keyboard start the time of **After** again.
 - **With a touch**, in Steam and over Hades: a tap, a touch of up to 3 seconds and two fingers turn the black off when the last finger is lifted, a swipe does not. Neither the game nor Steam got any of it. A tap beside an open menu closes the menu, and the black stays.
+- By hand, with music playing, **With any button**, **With a touch** and **Mute sound** on: a built-in button and a touch of the screen each brought the picture and the sound back, a swipe did not.
 - Desktop Mode and back with the black on: the black came back about 4 seconds after Steam's screen did. In Desktop Mode nothing is black, and the muted sound came back after about 30 seconds.
 - The black came back after Steam and Decky restarted. With the backend stopped, it still turned on and off.
 - Muting, with virtual outputs and a virtual microphone: switching to another output, an output that disappears and returns, what was muted before, and the backend killed. The sound was back every time.
@@ -108,7 +111,7 @@ On SteamOS 3.9.8, not repeated since:
 - The automatic black goes away with touch, the left stick and the Quick Access button. In a game nothing happened in 140 seconds without input.
 - Muting while the output changes to the headphone port and back.
 
-Not checked: other handhelds and ARM devices, the light of the panel itself, the built-in buttons, sticks and touchscreen under a finger, PipeWire restarting within a second after the muting, a real mouse and keyboard, real headphones, HDMI and Bluetooth sound, Remote Play, the PIN screen after real sleep, and the update from a real release.
+Not checked: other handhelds and ARM devices, the light of the panel itself, the built-in sticks, PipeWire restarting within a second after the muting, a real mouse and keyboard, real headphones, HDMI and Bluetooth sound, Remote Play, the PIN screen after real sleep, and the update from a real release.
 
 ## How it works
 
@@ -137,7 +140,7 @@ npm run check          # all of the above
 
 Install the result through Decky's **Install Plugin from ZIP**. Steam and PipeWire are stand-ins in the tests, so a change to the black or the sound still needs a check on a handheld.
 
-The code shared with my other Decky plugins comes from [DeckyKit-RS](https://github.com/Rayekkk/DeckyKit-RS) at one tag, named in `package.json` and `backend/Cargo.toml`.
+The code shared with my other Decky plugins comes from [DeckyKit-RS](https://github.com/Rayekkk/DeckyKit-RS) at one tag, named in `package.json`, `backend/Cargo.toml` and `.github/workflows/`.
 
 ## Credits
 

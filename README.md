@@ -45,7 +45,7 @@ When the black cannot cover a game, the panel says so and why.
 | **Plugin loader** | The newest stable [Decky Loader](https://decky.xyz), tested on 4.0.0 |
 | **Extra packages** | None |
 
-Not checked yet: other handhelds (AYANEO 3, Odin 3 and other ARM devices), whether the OLED panel gives off no light at all, real headphones, HDMI and Bluetooth sound, the built-in buttons, sticks and touchscreen and a real mouse and keyboard (virtual ones were used), Remote Play, the PIN screen after real sleep, and an update from a real release. [The full list](docs/GUIDE.md#what-was-tested)
+Not checked yet: other handhelds (AYANEO 3, Odin 3 and other ARM devices), whether the OLED panel gives off no light at all, real headphones, HDMI and Bluetooth sound, the built-in sticks and a real mouse and keyboard (virtual ones were used), Remote Play, the PIN screen after real sleep, and an update from a real release. [The full list](docs/GUIDE.md#what-was-tested)
 
 ## Installation
 
@@ -58,7 +58,7 @@ Not checked yet: other handhelds (AYANEO 3, Odin 3 and other ARM devices), wheth
 ### Updating and uninstalling
 
 - **Update:** open **About → Check for updates** and choose **Update to &lt;version&gt;**. Nothing is installed without your confirmation. Your settings stay.
-- **Uninstall:** remove Decky Blackout in **Decky Settings → Plugins**. The black goes away and the sound comes back.
+- **Uninstall:** remove Decky Blackout in **Decky Settings → Plugins**. The black goes away and the sound comes back. Your settings stay in `~/homebrew/settings/DeckyBlackout/`; delete that folder to remove them too.
 
 ## Quick start
 
