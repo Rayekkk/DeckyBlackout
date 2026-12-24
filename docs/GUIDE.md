@@ -111,7 +111,13 @@ On SteamOS 3.9.8, not repeated since:
 - The automatic black goes away with touch, the left stick and the Quick Access button. In a game nothing happened in 140 seconds without input.
 - Muting while the output changes to the headphone port and back.
 
-Not checked: other handhelds and ARM devices, the light of the panel itself, the built-in sticks, PipeWire restarting within a second after the muting, a real mouse and keyboard, real headphones, HDMI and Bluetooth sound, Remote Play, the PIN screen after real sleep, and the update from a real release.
+On an Odin 3 (ARM) with Armada 20261224 and Decky Loader 4.0.0:
+
+- In Steam and over Hollow Knight: a screenshot of all layers over the game was fully black, and 60% in Steam only darkened the picture.
+- Muting on a virtual output, and the sound back after the black. Decky restarted with the black off.
+- Not checked there: turning the black off with buttons or a touch, sleep, and the black coming back after a restart.
+
+Not checked: other handhelds, the light of the panel itself, the built-in sticks, PipeWire restarting within a second after the muting, a real mouse and keyboard, real headphones, HDMI and Bluetooth sound, Remote Play, the PIN screen after real sleep, and the update from a real release.
 
 ## How it works
 

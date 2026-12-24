@@ -4,7 +4,7 @@
 
 [![Last commit](https://img.shields.io/github/last-commit/Rayekkk/DeckyBlackout?label=last%20commit&style=flat-square&logoColor=white&logo=git&color=0969DA)](https://github.com/Rayekkk/DeckyBlackout/commits/main)
 [![License](https://img.shields.io/badge/license-GPL--3.0--or--later-9A6700?style=flat-square&logoColor=white&logo=opensourceinitiative)](LICENSE)<br>
-[![Tested on](https://img.shields.io/badge/tested_on-Legion_Go_2-6E40C9?style=flat-square&logoColor=white)](#requirements)
+[![Tested on](https://img.shields.io/badge/tested_on-Legion_Go_2_%7C_Odin_3-6E40C9?style=flat-square&logoColor=white)](#requirements)
 [![SteamOS 3.9.10](https://img.shields.io/badge/SteamOS-3.9.10-0E7490?style=flat-square&logoColor=white&logo=steam)](#requirements)
 
 **A black screen on demand for handhelds with an OLED display, on SteamOS.** One switch in the Quick Access Menu covers everything, also a running game. Downloads, the game and its sound keep going under it.
@@ -40,12 +40,12 @@ When the black cannot cover a game, the panel says so and why.
 
 | Requirement | Details |
 |---|---|
-| **Device** | A SteamOS handheld with an OLED screen. Tested on the **Legion Go 2** |
-| **System** | SteamOS in Gaming Mode, tested on 3.9.10 |
+| **Device** | A SteamOS handheld with an OLED screen. Tested on the **Legion Go 2** and, more briefly, the **Odin 3** (Armada) |
+| **System** | SteamOS in Gaming Mode, tested on 3.9.10; also Armada 20261224 |
 | **Plugin loader** | The newest stable [Decky Loader](https://decky.xyz), tested on 4.0.0 |
 | **Extra packages** | None |
 
-Not checked yet: other handhelds (AYANEO 3, Odin 3 and other ARM devices), whether the OLED panel gives off no light at all, real headphones, HDMI and Bluetooth sound, the built-in sticks and a real mouse and keyboard (virtual ones were used), Remote Play, the PIN screen after real sleep, and an update from a real release. [The full list](docs/GUIDE.md#what-was-tested)
+Not checked yet: other handhelds, whether the OLED panel gives off no light at all, real headphones, HDMI and Bluetooth sound, the built-in sticks and a real mouse and keyboard (virtual ones were used), Remote Play, the PIN screen after real sleep, and an update from a real release. [The full list](docs/GUIDE.md#what-was-tested)
 
 ## Installation
 
