@@ -49,6 +49,19 @@ Not checked yet: other handhelds, whether the OLED panel gives off no light at a
 
 ## Installation
 
+### From Rayek's store (recommended)
+
+1. In Gaming Mode, open **Quick Access Menu → Decky → Settings → General**.
+2. Set **Store channel** to **Custom** and paste this address:
+
+   ```
+   https://decky.rayek.workers.dev
+   ```
+
+3. Open Decky's **Store** tab and install **Decky Blackout**.
+
+Plugins from the official store stay installed, but get no update offers while this channel is selected. To go back, set **Store channel** to **Default**.
+
 ### From a ZIP file
 
 1. Download `DeckyBlackout-<version>.zip` from [Releases](https://github.com/Rayekkk/DeckyBlackout/releases/latest).
