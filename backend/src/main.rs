@@ -94,6 +94,7 @@ fn plugin<P: Pactl + 'static>(blackout: Rc<Blackout<P>>, ready: Ready) -> Plugin
 }
 
 fn main() {
+    dk::plugin::relay_if_asked(); // first: under Decky Loader main runs twice
     let folders = (dk::plugin::settings_dir(), dk::plugin::runtime_dir());
     let (Some(settings), Some(data)) = folders else {
         eprintln!(
